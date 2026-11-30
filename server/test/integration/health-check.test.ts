@@ -13,15 +13,15 @@ beforeEach(() => {
   server = Bun.serve({
     port: 0,
     idleTimeout: 30,
-    fetch: realtime.fetch,
-    websocket: realtime.websocket,
+    fetch: (request, server) => realtime.fetch(request, server),
+    websocket: { ...realtime.websocket },
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   client?.disconnect();
   client = undefined;
-  server.stop(true);
+  await server.stop(true);
 });
 
 function baseUrl(): string {
@@ -45,7 +45,7 @@ describe("Socket.IO on Bun (M1)", () => {
       client?.once("connect_error", reject);
     });
 
-    const response = await client.timeout(5000).emitWithAck(HEALTH_CHECK_EVENT);
+    const response: unknown = await client.timeout(5000).emitWithAck(HEALTH_CHECK_EVENT);
     expect(response as HealthCheckResponse).toEqual({ status: "ok", runtime: "bun" });
   });
 

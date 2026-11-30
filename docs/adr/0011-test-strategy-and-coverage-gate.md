@@ -13,12 +13,12 @@ The highest-risk failures are rule errors (a missed win line, a timer that runs 
 
 ### 11.1 Test layers
 
-| Layer | Scope | Tool | Location | Run |
-|---|---|---|---|---|
-| Unit | `shared/`, `server/src/game`, `server/src/room`, `server/src/socket` (validation, rate limiting) | `bun test` | next to the source file, `*.test.ts` | every change |
-| Integration | the protocol in build spec section 6.2, using a real Socket.IO server and two socket clients | `bun test` with `socket.io-client` | `server/test/integration/` | every change |
-| Component | presentational components with fixed props, and pages with a stubbed `lib/socket.ts` | Vitest and React Testing Library | next to the component, `*.test.tsx` | every change |
-| End-to-end | two browser contexts against the built app, for the acceptance criteria that need two players, a refresh, a disconnect or a timer | Playwright | `e2e/` | every pull request, and before each release |
+| Layer       | Scope                                                                                                                             | Tool                               | Location                             | Run                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------ | ------------------------------------------- |
+| Unit        | `shared/`, `server/src/game`, `server/src/room`, `server/src/socket` (validation, rate limiting)                                  | `bun test`                         | next to the source file, `*.test.ts` | every change                                |
+| Integration | the protocol in build spec section 6.2, using a real Socket.IO server and two socket clients                                      | `bun test` with `socket.io-client` | `server/test/integration/`           | every change                                |
+| Component   | presentational components with fixed props, and pages with a stubbed `lib/socket.ts`                                              | Vitest and React Testing Library   | next to the component, `*.test.tsx`  | every change                                |
+| End-to-end  | two browser contexts against the built app, for the acceptance criteria that need two players, a refresh, a disconnect or a timer | Playwright                         | `e2e/`                               | every pull request, and before each release |
 
 ### 11.2 Rules
 

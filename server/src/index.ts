@@ -8,8 +8,8 @@ Bun.serve({
   port,
   // Must be greater than the engine's pingInterval (25 s by default), per the Bun engine article.
   idleTimeout: 30,
-  fetch: realtime.fetch,
-  websocket: realtime.websocket,
+  fetch: (request, server) => realtime.fetch(request, server),
+  websocket: { ...realtime.websocket },
 });
 
 console.log(`Socket.IO server running on Bun at http://localhost:${port}`);

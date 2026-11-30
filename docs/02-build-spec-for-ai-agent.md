@@ -12,16 +12,16 @@ Build a real-time, two-player, web-based tic-tac-toe app. One player creates a r
 
 ## 2. Technology Stack (fixed)
 
-| Layer | Technology | Notes |
-|---|---|---|
-| Runtime | **Bun** | Latest stable. Use `bun` for install, run, test, and build. |
-| Language | **TypeScript** | `strict: true` on client and server. |
-| Real-time | **Socket.IO** (server and client) | Server runs on Bun using the Bun engine described in the Socket.IO blog post: https://socket.io/blog/bun-engine/ . Read that post for the exact package and setup. Verify it in milestone M1. If it does not work, stop and report (section 13). |
-| State storage | **In-memory** (a `Map` in the server process) | No Redis, no database (D10). |
-| Frontend | **React 18+** with **Vite** | Single-page app. |
-| Styling | **Tailwind CSS** | No other CSS framework. |
-| Validation | **zod** (shared schemas) | Used for all socket payloads and HTTP bodies. |
-| Tests | `bun test` for server and game logic; **Vitest** + **React Testing Library** for client components; **Playwright** for two-browser end-to-end tests (AC-02, AC-07, AC-11, AC-12, AC-17, AC-18). |
+| Layer         | Technology                                                                                                                                                                                      | Notes                                                                                                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime       | **Bun**                                                                                                                                                                                         | Latest stable. Use `bun` for install, run, test, and build.                                                                                                                                                                                      |
+| Language      | **TypeScript**                                                                                                                                                                                  | `strict: true` on client and server.                                                                                                                                                                                                             |
+| Real-time     | **Socket.IO** (server and client)                                                                                                                                                               | Server runs on Bun using the Bun engine described in the Socket.IO blog post: https://socket.io/blog/bun-engine/ . Read that post for the exact package and setup. Verify it in milestone M1. If it does not work, stop and report (section 13). |
+| State storage | **In-memory** (a `Map` in the server process)                                                                                                                                                   | No Redis, no database (D10).                                                                                                                                                                                                                     |
+| Frontend      | **React 18+** with **Vite**                                                                                                                                                                     | Single-page app.                                                                                                                                                                                                                                 |
+| Styling       | **Tailwind CSS**                                                                                                                                                                                | No other CSS framework.                                                                                                                                                                                                                          |
+| Validation    | **zod** (shared schemas)                                                                                                                                                                        | Used for all socket payloads and HTTP bodies.                                                                                                                                                                                                    |
+| Tests         | `bun test` for server and game logic; **Vitest** + **React Testing Library** for client components; **Playwright** for two-browser end-to-end tests (AC-02, AC-07, AC-11, AC-12, AC-17, AC-18). |
 
 Do not add a database or Redis. Do not add user accounts or an authentication library.
 
@@ -82,6 +82,7 @@ tic-tac-toe/
 ```
 
 Rules:
+
 - Only `room/roomStore.ts` may read or write the room `Map`. Services and handlers call the store's functions.
 - Game rules in `game/rules.ts` are pure (no I/O). They are tested in isolation.
 - All socket and HTTP payloads are validated with zod in `shared/protocol.ts`.
@@ -95,49 +96,49 @@ Rules:
 ```ts
 type Mark = "X" | "O";
 type Seat = "A" | "B";
-type Cell = Mark | null;                 // board index 0..8, row-major
-type Board = Cell[];                     // length 9
+type Cell = Mark | null; // board index 0..8, row-major
+type Board = Cell[]; // length 9
 
 interface Player {
   seat: Seat;
-  name: string;                          // 1..20 chars (A10)
-  mark: Mark | null;                     // null until second player joins (D1)
-  sessionToken: string;                  // secret, never sent to the other player
+  name: string; // 1..20 chars (A10)
+  mark: Mark | null; // null until second player joins (D1)
+  sessionToken: string; // secret, never sent to the other player
   connected: boolean;
-  connectedSince: number | null;         // epoch ms, set while connected (A2)
-  timeAccumulatedMs: number;             // closed connection intervals (A2)
-  wins: number;                          // seat-level score (A7)
+  connectedSince: number | null; // epoch ms, set while connected (A2)
+  timeAccumulatedMs: number; // closed connection intervals (A2)
+  wins: number; // seat-level score (A7)
 }
 
 interface Game {
-  index: number;                         // 1-based game number in this room
+  index: number; // 1-based game number in this room
   board: Board;
-  turn: Mark;                            // whose move it is
+  turn: Mark; // whose move it is
   status: "in_progress" | "won" | "draw" | "abandoned";
   winner: Mark | null;
   winningLine: [number, number, number] | null;
-  firstMark: Mark;                       // who opened this game (A1)
+  firstMark: Mark; // who opened this game (A1)
 }
 
 type RoomPhase =
-  | "waiting_for_opponent"               // only seat A present
-  | "starting"                           // both present; start delay (OQ-3)
+  | "waiting_for_opponent" // only seat A present
+  | "starting" // both present; start delay (OQ-3)
   | "playing"
-  | "game_over_countdown"                // 10s before next game (D2)
-  | "paused_disconnect";                 // a player is away (D4)
+  | "game_over_countdown" // 10s before next game (D2)
+  | "paused_disconnect"; // a player is away (D4)
 
 interface Room {
-  code: string;                          // 6 chars (A9)
+  code: string; // 6 chars (A9)
   createdAt: number;
-  lastActivityAt: number;                // D11, see section 5.1
+  lastActivityAt: number; // D11, see section 5.1
   phase: RoomPhase;
-  phaseBeforePause: RoomPhase | null;    // restored on resume (7.4)
+  phaseBeforePause: RoomPhase | null; // restored on resume (7.4)
   players: { A: Player | null; B: Player | null };
   game: Game | null;
-  draws: number;                         // D7
-  gamesCompleted: number;                // wins + draws, FR-38
-  nextGameAt: number | null;             // epoch ms when the countdown ends (FR-25)
-  pausedFor: Seat | null;                // which seat we are waiting on (FR-31)
+  draws: number; // D7
+  gamesCompleted: number; // wins + draws, FR-38
+  nextGameAt: number | null; // epoch ms when the countdown ends (FR-25)
+  pausedFor: Seat | null; // which seat we are waiting on (FR-31)
 }
 ```
 
@@ -190,16 +191,17 @@ When seat B joins, decide at random which seat gets X (`Math.random() < 0.5 ? "A
 
 ### 6.2 Client to server events (with ack callbacks)
 
-| Event | Payload | Ack success | Ack error codes |
-|---|---|---|---|
-| `room:create` | `{ name }` | `{ ok: true, code, seat: "A", sessionToken }` | `INVALID_NAME` |
-| `room:join` | `{ code, name }` | `{ ok: true, code, seat, sessionToken }` | `INVALID_NAME`, `INVALID_CODE_FORMAT`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `RATE_LIMITED` |
-| `room:resume` | `{ code, sessionToken }` | `{ ok: true, code, seat }` | `SESSION_INVALID`, `ROOM_NOT_FOUND`, `RATE_LIMITED` |
-| `game:move` | `{ index }` | `{ ok: true }` | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CELL_TAKEN`, `GAME_NOT_ACTIVE`, `OPPONENT_AWAY`, `RATE_LIMITED` |
-| `room:leave` | `{}` | `{ ok: true }` | `NOT_IN_ROOM` |
-| `room:activity` | `{}` | none (fire and forget) | none. Ignored if the socket is not in a room. |
+| Event           | Payload                  | Ack success                                   | Ack error codes                                                                                  |
+| --------------- | ------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `room:create`   | `{ name }`               | `{ ok: true, code, seat: "A", sessionToken }` | `INVALID_NAME`                                                                                   |
+| `room:join`     | `{ code, name }`         | `{ ok: true, code, seat, sessionToken }`      | `INVALID_NAME`, `INVALID_CODE_FORMAT`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `RATE_LIMITED`             |
+| `room:resume`   | `{ code, sessionToken }` | `{ ok: true, code, seat }`                    | `SESSION_INVALID`, `ROOM_NOT_FOUND`, `RATE_LIMITED`                                              |
+| `game:move`     | `{ index }`              | `{ ok: true }`                                | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CELL_TAKEN`, `GAME_NOT_ACTIVE`, `OPPONENT_AWAY`, `RATE_LIMITED` |
+| `room:leave`    | `{}`                     | `{ ok: true }`                                | `NOT_IN_ROOM`                                                                                    |
+| `room:activity` | `{}`                     | none (fire and forget)                        | none. Ignored if the socket is not in a room.                                                    |
 
 Rules:
+
 - `room:join` and `room:resume` are rate limited to 10 per 60 s per socket (NFR-06). `game:move` is limited to 20 per second per socket.
 - `room:activity` is accepted at most once every 10 seconds per socket. Extra calls are ignored without an error. It is sent by the client only in response to real user input (section 8.7).
 - A socket is associated with one room and seat after `room:create`, `room:join`, or `room:resume`. Store the association in `socket.data`.
@@ -207,13 +209,13 @@ Rules:
 
 ### 6.3 Server to client events
 
-| Event | When | Payload |
-|---|---|---|
-| `room:state` | After every change, to every socket in the room | Per-viewer `RoomView` (section 6.4) |
-| `room:opponent_left` | Seat leaves (A5) | `{ name }` |
-| `room:opponent_disconnected` | Seat's last socket drops (FR-30) | `{ name }` |
-| `room:opponent_reconnected` | Seat returns | `{ name }` |
-| `room:closed` | Room deleted | `{ reason: "inactive" \| "empty" }` |
+| Event                        | When                                            | Payload                             |
+| ---------------------------- | ----------------------------------------------- | ----------------------------------- |
+| `room:state`                 | After every change, to every socket in the room | Per-viewer `RoomView` (section 6.4) |
+| `room:opponent_left`         | Seat leaves (A5)                                | `{ name }`                          |
+| `room:opponent_disconnected` | Seat's last socket drops (FR-30)                | `{ name }`                          |
+| `room:opponent_reconnected`  | Seat returns                                    | `{ name }`                          |
+| `room:closed`                | Room deleted                                    | `{ reason: "inactive" \| "empty" }` |
 
 The countdown is not a separate event. The client derives it from `nextGameAt` in `room:state` (server clock offset handled as in 6.5).
 
@@ -225,7 +227,7 @@ interface RoomView {
   phase: RoomPhase;
   you: { seat: Seat; name: string; mark: Mark | null };
   opponent: { seat: Seat; name: string; mark: Mark | null; connected: boolean } | null;
-  board: Board | null;                   // null until game 1 starts
+  board: Board | null; // null until game 1 starts
   turn: Mark | null;
   gameStatus: "in_progress" | "won" | "draw" | "abandoned" | null;
   winner: Mark | null;
@@ -239,12 +241,12 @@ interface RoomView {
   timers: {
     A: { totalMs: number; running: boolean };
     B: { totalMs: number; running: boolean };
-    combinedMs: number;                  // A + B (A3)
-    serverNow: number;                   // for client clock sync
+    combinedMs: number; // A + B (A3)
+    serverNow: number; // for client clock sync
   };
   nextGameAt: number | null;
   pausedFor: { seat: Seat; name: string } | null;
-  inactivityDeadline: number;            // epoch ms: lastActivityAt + ROOM_INACTIVITY_MS, shown as a warning (8.3)
+  inactivityDeadline: number; // epoch ms: lastActivityAt + ROOM_INACTIVITY_MS, shown as a warning (8.3)
 }
 ```
 
@@ -284,6 +286,7 @@ The view must never contain `sessionToken` of either player.
 ### 7.3 Playing a game (FR-12 to FR-20)
 
 On `game:move { index }`:
+
 1. Load socket's room and seat. Missing: `NOT_IN_ROOM`.
 2. If `phase === paused_disconnect`: `OPPONENT_AWAY`.
 3. If `phase !== playing`: `GAME_NOT_ACTIVE` (includes `starting`, `game_over_countdown`).
@@ -297,6 +300,7 @@ On `game:move { index }`:
 ### 7.4 Disconnect and reconnect (FR-30 to FR-34)
 
 On socket `disconnect`:
+
 1. Load room from `socket.data`. If none, stop.
 2. Close the player's time interval: `timeAccumulatedMs += now - connectedSince` (A2). Set `connected = false`, `connectedSince = null`.
 3. If the seat has no other connected socket:
@@ -306,6 +310,7 @@ On socket `disconnect`:
 5. Save and broadcast `room:state`.
 
 On `room:resume { code, sessionToken }`:
+
 1. Look up `sessions` by token. Must match `code`. Else `SESSION_INVALID`.
 2. Load room. Missing: `ROOM_NOT_FOUND`.
 3. Attach socket to seat. Set `connected = true`, `connectedSince = now`. Set `lastActivityAt = now` (page reopened is user activity, FR-50).
@@ -325,6 +330,7 @@ Refresh in the browser is a disconnect followed by `room:resume`. The client cal
 ### 7.6 Leave room (FR-46, FR-47, A5, A6)
 
 On `room:leave`:
+
 1. Close the player's time interval.
 2. Clear the seat (`players[seat] = null`), delete the session token. If a game is in progress, mark it `abandoned` (A6).
 3. Broadcast `room:opponent_left { name }` to the other seat.
@@ -358,11 +364,11 @@ On `room:leave`:
 
 ### 8.1 Screens
 
-| Screen | Route | Contents |
-|---|---|---|
-| Home | `/` | Name input; "Create room" button; "Join room" section with code input (uppercase, max 6, trimmed) and Join button. |
-| Room | `/room/:code` | Room code with Copy button; both player panels; turn banner; board; scorecard; total timer; inactivity warning when close; status text; Leave room button. |
-| Closed | (shown in place) | "This room was closed after 30 minutes of inactivity." with a button to return home (FR-51). |
+| Screen | Route            | Contents                                                                                                                                                   |
+| ------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home   | `/`              | Name input; "Create room" button; "Join room" section with code input (uppercase, max 6, trimmed) and Join button.                                         |
+| Room   | `/room/:code`    | Room code with Copy button; both player panels; turn banner; board; scorecard; total timer; inactivity warning when close; status text; Leave room button. |
+| Closed | (shown in place) | "This room was closed after 30 minutes of inactivity." with a button to return home (FR-51).                                                               |
 
 If a user opens `/room/:code` without a stored session for that code, show a name prompt and then `room:join`. If they have a session, call `room:resume` automatically.
 
@@ -377,13 +383,13 @@ If a user opens `/room/:code` without a stored session for that code, show a nam
 
 ### 8.3 Visual states
 
-| State | Board | Banner | Notes |
-|---|---|---|---|
-| waiting_for_opponent | Empty, disabled | "Waiting for opponent. Share code [CODE]." | Copy code button prominent |
-| starting | Empty, disabled | "Game 1 starts in 3…" | |
-| playing | Active | "Your turn" or "[Name]'s turn" | |
-| game_over_countdown | Final board, disabled | "[Name] wins!" or "It's a draw!" then "Next game in 10…" | Winning cells highlighted |
-| paused_disconnect | Frozen, disabled | "Paused: waiting for [name] to reconnect" | Spinner |
+| State                | Board                 | Banner                                                   | Notes                      |
+| -------------------- | --------------------- | -------------------------------------------------------- | -------------------------- |
+| waiting_for_opponent | Empty, disabled       | "Waiting for opponent. Share code [CODE]."               | Copy code button prominent |
+| starting             | Empty, disabled       | "Game 1 starts in 3…"                                    |                            |
+| playing              | Active                | "Your turn" or "[Name]'s turn"                           |                            |
+| game_over_countdown  | Final board, disabled | "[Name] wins!" or "It's a draw!" then "Next game in 10…" | Winning cells highlighted  |
+| paused_disconnect    | Frozen, disabled      | "Paused: waiting for [name] to reconnect"                | Spinner                    |
 
 **Inactivity warning:** when `inactivityDeadline - now <= 5 minutes` and the user is connected, show a non-blocking banner: "This room will close in [m] minutes unless you interact with the page." Any user activity (8.7) hides it.
 
@@ -430,15 +436,15 @@ If a user opens `/room/:code` without a stored session for that code, show a nam
 
 ## 10. Configuration (environment variables)
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | HTTP and Socket.IO port |
-| `CLIENT_ORIGIN` | `http://localhost:5173` | Allowed origin for CORS |
-| `ROOM_INACTIVITY_MS` | `1800000` | D11, A4: 30 minutes |
-| `SWEEP_INTERVAL_MS` | `10000` | How often the sweep runs (7.7) |
-| `NEXT_GAME_DELAY_MS` | `10000` | D2 |
-| `START_DELAY_MS` | `3000` | OQ-3 |
-| `JOIN_RATE_LIMIT` | `10` | NFR-06, per 60 s |
+| Variable             | Default                 | Purpose                        |
+| -------------------- | ----------------------- | ------------------------------ |
+| `PORT`               | `3000`                  | HTTP and Socket.IO port        |
+| `CLIENT_ORIGIN`      | `http://localhost:5173` | Allowed origin for CORS        |
+| `ROOM_INACTIVITY_MS` | `1800000`               | D11, A4: 30 minutes            |
+| `SWEEP_INTERVAL_MS`  | `10000`                 | How often the sweep runs (7.7) |
+| `NEXT_GAME_DELAY_MS` | `10000`                 | D2                             |
+| `START_DELAY_MS`     | `3000`                  | OQ-3                           |
+| `JOIN_RATE_LIMIT`    | `10`                    | NFR-06, per 60 s               |
 
 Put defaults in `config.ts`. Read env once at startup.
 
@@ -459,32 +465,32 @@ Put defaults in `config.ts`. Read env once at startup.
 
 The agent must complete each milestone, run its tests, and then continue. Stop and report if a milestone fails and cannot be fixed within a reasonable effort.
 
-| M | Deliverable | Done when |
-|---|---|---|
-| M0 | Workspace scaffold; lint and type check passing | `bun run typecheck` passes |
-| M1 | Socket.IO runs under Bun via the Bun engine; a health check event works | A test client connects and receives an ack (risk check, section 13) |
-| M2 | `game/rules.ts` with full unit tests | Covers all 8 win lines, draw, illegal moves, first-move alternation (A1) |
-| M3 | `roomStore` (in-memory), `roomService` create and join | Unit tests for AC-01 to AC-04 |
-| M4 | Moves, win, draw, auto-restart | Unit tests for AC-05 to AC-09 |
-| M5 | Disconnect, resume, leave | Unit tests for AC-11 to AC-14 |
-| M6 | Inactivity sweep and `room:activity` handling | Unit tests for AC-15, AC-16 (server side), AC-17 |
-| M7 | Timers and combined total | Unit tests for timer accounting (AC-18) |
-| M8 | React client: Home, Room, components, session storage, activity reporting | Component tests; visual states in 8.3; activity rules in 8.7 |
-| M9 | Playwright two-browser tests | AC-02, AC-07, AC-09, AC-11, AC-12, AC-17 pass |
-| M10 | Responsive and accessibility pass | AC-19 (mobile layout); keyboard can play a full game |
-| M11 | Production build and README | `bun run build` works; `bun start` serves the app on one port |
+| M   | Deliverable                                                               | Done when                                                                |
+| --- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| M0  | Workspace scaffold; lint and type check passing                           | `bun run typecheck` passes                                               |
+| M1  | Socket.IO runs under Bun via the Bun engine; a health check event works   | A test client connects and receives an ack (risk check, section 13)      |
+| M2  | `game/rules.ts` with full unit tests                                      | Covers all 8 win lines, draw, illegal moves, first-move alternation (A1) |
+| M3  | `roomStore` (in-memory), `roomService` create and join                    | Unit tests for AC-01 to AC-04                                            |
+| M4  | Moves, win, draw, auto-restart                                            | Unit tests for AC-05 to AC-09                                            |
+| M5  | Disconnect, resume, leave                                                 | Unit tests for AC-11 to AC-14                                            |
+| M6  | Inactivity sweep and `room:activity` handling                             | Unit tests for AC-15, AC-16 (server side), AC-17                         |
+| M7  | Timers and combined total                                                 | Unit tests for timer accounting (AC-18)                                  |
+| M8  | React client: Home, Room, components, session storage, activity reporting | Component tests; visual states in 8.3; activity rules in 8.7             |
+| M9  | Playwright two-browser tests                                              | AC-02, AC-07, AC-09, AC-11, AC-12, AC-17 pass                            |
+| M10 | Responsive and accessibility pass                                         | AC-19 (mobile layout); keyboard can play a full game                     |
+| M11 | Production build and README                                               | `bun run build` works; `bun start` serves the app on one port            |
 
 ---
 
 ## 13. Risks and Decision Points for the Agent
 
-| Risk | What to do |
-|---|---|
-| Socket.IO does not run cleanly under Bun | Follow the Bun engine setup in the Socket.IO blog post (section 2). If it still fails, use Node.js for the server runtime only, state that in the README, and report it. Do not change other stack choices without asking the product owner. |
-| Server restart | All rooms are lost by design (D6). Clients handle this with the "no longer available" message (8.6). Do not add persistence. |
-| Ambiguity in a requirement | Use the default in `01-requirements.md` section 5.1 and list it in the final report. Do not invent new behaviour. |
-| Clock skew between devices | Handled by the server offset method (6.5). Never use client clocks for game logic. |
-| Activity detection false positives or negatives | Activity is defined only by the events in 8.7. Do not widen the definition without asking. |
+| Risk                                            | What to do                                                                                                                                                                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Socket.IO does not run cleanly under Bun        | Follow the Bun engine setup in the Socket.IO blog post (section 2). If it still fails, use Node.js for the server runtime only, state that in the README, and report it. Do not change other stack choices without asking the product owner. |
+| Server restart                                  | All rooms are lost by design (D6). Clients handle this with the "no longer available" message (8.6). Do not add persistence.                                                                                                                 |
+| Ambiguity in a requirement                      | Use the default in `01-requirements.md` section 5.1 and list it in the final report. Do not invent new behaviour.                                                                                                                            |
+| Clock skew between devices                      | Handled by the server offset method (6.5). Never use client clocks for game logic.                                                                                                                                                           |
+| Activity detection false positives or negatives | Activity is defined only by the events in 8.7. Do not widen the definition without asking.                                                                                                                                                   |
 
 ---
 

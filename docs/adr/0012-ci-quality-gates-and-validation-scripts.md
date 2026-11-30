@@ -24,17 +24,17 @@ Every check is a root `package.json` script, so a developer runs the same comman
 
 ### 12.2 What each validation checks
 
-| Requirement | Check | Script |
-|---|---|---|
-| Relative imports in the library | Scan `shared/src` for non-relative imports that are not npm packages; reject path aliases | `check:imports` |
+| Requirement                            | Check                                                                                                                                           | Script                             |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Relative imports in the library        | Scan `shared/src` for non-relative imports that are not npm packages; reject path aliases                                                       | `check:imports`                    |
 | Library does not depend on application | dependency-cruiser rule: nothing in `shared/` imports `server/` or `client/` (directly or indirectly); `shared/package.json` does not list them | `check:deps`, `check:package-deps` |
-| No circular dependencies | dependency-cruiser cycle rule across the whole repository | `check:deps` |
-| Module boundaries | rules from `03-module-architecture.md` section 3 | `check:deps` |
-| All scripts documented | Parse the root `package.json` scripts; fail if any name is missing from `README.md` or `CONTRIBUTING.md` | `check:scripts-docs` |
-| No secrets in code | `gitleaks` against the repository, with an allow file that a reviewer approves | `check:secrets` |
-| Coverage at least 80% | Test runner thresholds | `test:coverage` |
-| Lint and format | ESLint and Prettier check modes | `lint`, `format:check` |
-| End-to-end | Playwright against the built app | `test:e2e` |
+| No circular dependencies               | dependency-cruiser cycle rule across the whole repository                                                                                       | `check:deps`                       |
+| Module boundaries                      | rules from `03-module-architecture.md` section 3                                                                                                | `check:deps`                       |
+| All scripts documented                 | Parse the root `package.json` scripts; fail if any name is missing from `README.md` or `CONTRIBUTING.md`                                        | `check:scripts-docs`               |
+| No secrets in code                     | `gitleaks` against the repository, with an allow file that a reviewer approves                                                                  | `check:secrets`                    |
+| Coverage at least 80%                  | Test runner thresholds                                                                                                                          | `test:coverage`                    |
+| Lint and format                        | ESLint and Prettier check modes                                                                                                                 | `lint`, `format:check`             |
+| End-to-end                             | Playwright against the built app                                                                                                                | `test:e2e`                         |
 
 ### 12.3 Azure Pipelines
 
