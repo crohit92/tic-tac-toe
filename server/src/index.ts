@@ -1,7 +1,9 @@
 // Server bootstrap: serves Socket.IO on Bun. Rooms and game logic land with later work items.
+import { loadConfig } from "./config";
 import { createRealtime } from "./realtime";
 
-const port = Number(process.env.PORT ?? 3000);
+const config = loadConfig();
+const port = config.port;
 const realtime = createRealtime();
 
 Bun.serve({
