@@ -1,5 +1,6 @@
-// Room service: the application layer for room commands. This change covers create and join
-// (build spec 7.1, 7.2; FR-02, FR-04 to FR-07; A9, A10, A14, A15; D1).
+// Room service: the application layer for room commands. Create and join (build spec 7.1, 7.2;
+// FR-02, FR-04 to FR-07; A9, A10, A14, A15; D1). Inactivity: one clock per room and the sweep
+// that removes idle rooms (build spec 5.2, 7.7; FR-48, FR-51; D11, ADR 0006).
 //
 // Rules (module architecture 4.4, ADR 0003, ADR 0007):
 // - Clock, randomness and storage are injected. This file never calls Date.now or Math.random.
@@ -65,12 +66,20 @@ export interface DisconnectInput {
   socketId: string;
 }
 
+export interface ActivityInput {
+  socketId: string;
+}
+
 export interface RoomService {
   createRoom(input: CreateRoomInput): Result<{ code: string; seat: "A"; sessionToken: string }>;
   joinRoom(input: JoinRoomInput): Result<{ code: string; seat: Seat; sessionToken: string }>;
   applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
   resumeRoom(input: ResumeInput): Result<{ code: string; seat: Seat }>;
   handleDisconnect(input: DisconnectInput): void;
+  // room:activity (D11, FR-50): real input on the page for the socket's room. Sets lastActivityAt.
+  recordActivity(input: ActivityInput): void;
+  // Inactivity sweep (7.7, FR-48, FR-51): removes every room idle for ROOM_INACTIVITY_MS or more.
+  removeInactiveRooms(): void;
 }
 
 // Upper bound on code draws. With a working random source a free code is found almost at once,
@@ -348,7 +357,49 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     return false;
   }
 
-  return { createRoom, joinRoom, applyMove, resumeRoom, handleDisconnect };
+  // room:activity (D11). A socket that is not in a room is ignored. Nothing else changes, so no
+  // room event is published.
+  function recordActivity(input: ActivityInput): void {
+    const mapping = sockets.get(input.socketId);
+    if (mapping === undefined) return;
+
+    const room = store.getRoom(mapping.code);
+    if (room === undefined) return;
+
+    room.lastActivityAt = now();
+    store.saveRoom(room);
+  }
+
+  // Sweep (7.7 step 1). A room is removed when now - lastActivityAt >= ROOM_INACTIVITY_MS (D11).
+  // Its session tokens and socket mappings go with it, so its code and tokens are refused after
+  // removal (FR-49). Each removed room is announced once, after it has been deleted (ADR 0003).
+  function removeInactiveRooms(): void {
+    const timestamp = now();
+    for (const room of store.listRooms()) {
+      if (timestamp - room.lastActivityAt < deps.config.roomInactivityMs) continue;
+
+      for (const seat of ["A", "B"] as const) {
+        const player = room.players[seat];
+        if (player !== null) store.deleteSession(player.sessionToken);
+      }
+      store.deleteRoom(room.code);
+      for (const [socketId, mapping] of sockets) {
+        if (mapping.code === room.code) sockets.delete(socketId);
+      }
+
+      events.roomClosed(room.code, "inactive");
+    }
+  }
+
+  return {
+    createRoom,
+    joinRoom,
+    applyMove,
+    resumeRoom,
+    handleDisconnect,
+    recordActivity,
+    removeInactiveRooms,
+  };
 }
 
 // Seats that hold a player who is not connected.
