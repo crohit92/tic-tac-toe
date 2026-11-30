@@ -43,6 +43,7 @@ function makeHarness(): Harness {
       if (next === undefined || next >= max) throw new Error("scripted random source failed");
       return next;
     },
+    schedule: () => undefined,
     randomToken: () => {
       const next = tokenQueue.shift();
       if (next === undefined) throw new Error("scripted token source ran out");
