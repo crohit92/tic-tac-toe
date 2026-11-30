@@ -1,0 +1,10 @@
+# gitleaks configuration for the secret scan (ENG-52, ENG-54, ADR 0012).
+# Run with `bun run check:secrets`. It extends gitleaks' default rule set.
+#
+# Exceptions are NOT added here. An approved exception goes in `.gitleaksignore` (one finding
+# fingerprint per line, with a reason), and a reviewer must approve that change in the pull request.
+
+title = "tic-tac-toe secret scan"
+
+[extend]
+useDefault = true
