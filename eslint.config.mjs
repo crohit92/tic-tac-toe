@@ -58,6 +58,40 @@ export default tseslint.config(
     },
   },
 
+  // Banned globals in the deterministic modules (ENG-48, ADR 0007). Time and randomness reach these
+  // modules through injected dependencies. Only server/src/index.ts and server/src/config.ts may use them.
+  // `bun run check:deps` runs this rule on the same paths.
+  {
+    files: [
+      "server/src/game/**/*.ts",
+      "server/src/room/roomService.ts",
+      "server/src/room/timers.ts",
+    ],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        { object: "Date", property: "now", message: "Inject the clock (ENG-48)." },
+        { object: "Math", property: "random", message: "Inject randomness (ENG-48)." },
+        {
+          object: "process",
+          property: "env",
+          message: "Read config in server/src/config.ts (ENG-48).",
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "setTimeout",
+          message: "Timers are injected or live in server/src/index.ts (ENG-48).",
+        },
+        {
+          name: "setInterval",
+          message: "Timers are injected or live in server/src/index.ts (ENG-48).",
+        },
+      ],
+    },
+  },
+
   // Node-based packages (server, e2e) run on Node/Bun globals.
   {
     files: ["server/**/*.ts", "e2e/**/*.ts"],
