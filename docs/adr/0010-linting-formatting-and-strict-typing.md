@@ -23,6 +23,7 @@ The codebase has three packages written in one language and checked by one team.
 - Style is decided by a tool, so review concentrates on design.
 - Strict typing catches the protocol and state mistakes that the wire contract is meant to prevent.
 - **Negative:** strict settings slow down quick experiments. Accepted.
+- **TypeScript version:** the workspace pins TypeScript 6.0 (`~6.0.3`). typescript-eslint 8.x refuses TypeScript 7 (its peer range is `<6.1.0`), so type-aware linting needs the 6.0 line. Revisit when typescript-eslint supports TypeScript 7.
 - **Negative:** the type-aware lint step is slower than a plain lint. The build agent should keep it in the same `check` script to avoid a second, slower path.
 
 ## Alternatives considered

@@ -13,12 +13,12 @@ The repository must separate code that is shared (the wire contract) from code t
 
 Use a single repository with **Bun workspaces** and three top-level packages, plus a test suite:
 
-| Folder | Kind | Contents | May depend on |
-|---|---|---|---|
-| `shared/` | Library | `protocol.ts`: types, zod schemas, error codes, event names | zod only |
-| `server/` | Application | Socket.IO server, room and game logic, storage | `shared/` |
-| `client/` | Application | React and Vite single-page app | `shared/` |
-| `e2e/` | Test suite | Playwright tests against the running app | nothing in the source tree; talks to the app through the browser |
+| Folder    | Kind        | Contents                                                    | May depend on                                                    |
+| --------- | ----------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| `shared/` | Library     | `protocol.ts`: types, zod schemas, error codes, event names | zod only                                                         |
+| `server/` | Application | Socket.IO server, room and game logic, storage              | `shared/`                                                        |
+| `client/` | Application | React and Vite single-page app                              | `shared/`                                                        |
+| `e2e/`    | Test suite  | Playwright tests against the running app                    | nothing in the source tree; talks to the app through the browser |
 
 Other top-level files: `docs/`, root `package.json` (workspaces and all scripts from `04-engineering-standards.md` section 9), `azure-pipelines.yml`, `README.md`, `CONTRIBUTING.md`, `.gitignore`, `.env.example`, `.editorconfig`, and the Prettier and ESLint configuration.
 
