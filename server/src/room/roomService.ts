@@ -9,6 +9,7 @@ import type { ErrorCode, Mark, Room, Seat } from "../../../shared/src/protocol";
 import { applyMove as applyMoveToBoard, legalMove } from "../game/rules";
 import { normaliseName } from "../util/names";
 import { generateRoomCode, isValidRoomCode } from "../util/roomCode";
+import { closeInterval, openInterval } from "./timers";
 import type { RoomStore } from "./roomStore";
 
 // A command outcome. Success carries the fields of the ack (build spec 6.2); failure carries one
@@ -54,10 +55,22 @@ export interface MoveInput {
   index: number;
 }
 
+export interface ResumeInput {
+  code: string;
+  sessionToken: string;
+  socketId: string;
+}
+
+export interface DisconnectInput {
+  socketId: string;
+}
+
 export interface RoomService {
   createRoom(input: CreateRoomInput): Result<{ code: string; seat: "A"; sessionToken: string }>;
   joinRoom(input: JoinRoomInput): Result<{ code: string; seat: Seat; sessionToken: string }>;
   applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
+  resumeRoom(input: ResumeInput): Result<{ code: string; seat: Seat }>;
+  handleDisconnect(input: DisconnectInput): void;
 }
 
 // Upper bound on code draws. With a working random source a free code is found almost at once,
@@ -247,7 +260,107 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     return { ok: true };
   }
 
-  return { createRoom, joinRoom, applyMove };
+  // A seat's last socket dropped (build spec 7.4, FR-30). The seat keeps its player record, its
+  // board and its time ledger. A game in progress is paused until the seat returns (D4): moves are
+  // refused with OPPONENT_AWAY, and nothing here ever ends the wait.
+  function handleDisconnect(input: DisconnectInput): void {
+    const mapping = sockets.get(input.socketId);
+    if (mapping === undefined) return;
+    sockets.delete(input.socketId);
+
+    const room = store.getRoom(mapping.code);
+    if (room === undefined) return;
+    const player = room.players[mapping.seat];
+    if (player === null) return;
+    // Another tab may still hold this seat. Only the last socket counts (7.4 step 3).
+    if (seatHasSocket(mapping.code, mapping.seat)) return;
+
+    const timestamp = now();
+    room.players[mapping.seat] = closeInterval(player, timestamp);
+
+    if (
+      room.phase === "playing" ||
+      room.phase === "starting" ||
+      room.phase === "game_over_countdown"
+    ) {
+      room.phaseBeforePause = room.phase;
+      room.phase = "paused_disconnect";
+      room.pausedFor = mapping.seat;
+    }
+
+    // With nobody connected, the 30-minute inactivity period starts now (D11, ADR 0006).
+    if (!anySeatConnected(room)) room.lastActivityAt = timestamp;
+
+    store.saveRoom(room);
+    events.opponentDisconnected(mapping.code, player.name);
+    events.roomChanged(mapping.code);
+  }
+
+  // room:resume (build spec 7.4, FR-32, FR-33). The session token alone identifies the seat, so a
+  // page reload returns the player to the same seat with the board, scores and timers unchanged.
+  function resumeRoom(input: ResumeInput): Result<{ code: string; seat: Seat }> {
+    const session = store.getSession(input.sessionToken);
+    if (session === undefined || session.code !== input.code) {
+      return { ok: false, error: "SESSION_INVALID" };
+    }
+
+    const room = store.getRoom(session.code);
+    if (room === undefined) return { ok: false, error: "ROOM_NOT_FOUND" };
+
+    const { seat } = session;
+    const player = room.players[seat];
+    if (player === null || player.sessionToken !== input.sessionToken) {
+      return { ok: false, error: "SESSION_INVALID" };
+    }
+
+    const timestamp = now();
+    const wasAway = !player.connected;
+    room.players[seat] = openInterval(player, timestamp);
+    // Reopening the page is user activity (FR-50, 7.4 step 3).
+    room.lastActivityAt = timestamp;
+
+    if (room.phase === "paused_disconnect") {
+      const away = awaySeats(room);
+      if (away.length === 0) {
+        // Both seats are back: the game continues in the phase it was paused from (7.4 step 4).
+        room.phase = room.phaseBeforePause ?? "playing";
+        room.phaseBeforePause = null;
+        room.pausedFor = null;
+      } else {
+        // The other seat is still away, so the room keeps waiting for it (FR-31).
+        room.pausedFor = away[0]!;
+      }
+    }
+
+    store.saveRoom(room);
+    sockets.set(input.socketId, { code: session.code, seat });
+    if (wasAway) events.opponentReconnected(session.code, player.name);
+    events.roomChanged(session.code);
+
+    return { ok: true, code: session.code, seat };
+  }
+
+  // True while another socket in this room is mapped to the seat.
+  function seatHasSocket(code: string, seat: Seat): boolean {
+    for (const mapping of sockets.values()) {
+      if (mapping.code === code && mapping.seat === seat) return true;
+    }
+    return false;
+  }
+
+  return { createRoom, joinRoom, applyMove, resumeRoom, handleDisconnect };
+}
+
+// Seats that hold a player who is not connected.
+function awaySeats(room: Room): Seat[] {
+  return (["A", "B"] as const).filter((seat) => {
+    const player = room.players[seat];
+    return player !== null && !player.connected;
+  });
+}
+
+function anySeatConnected(room: Room): boolean {
+  return (["A", "B"] as const).some((seat) => room.players[seat]?.connected === true);
 }
 
 // The seat that holds the given mark (D1: each seat has one mark for the whole room).
