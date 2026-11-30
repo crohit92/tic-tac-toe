@@ -372,3 +372,269 @@ describe("pickXSeat (D1)", () => {
     expect(pickXSeat(scriptedRandom([1]))).toBe<Seat>("B");
   });
 });
+
+// Game moves (build spec 7.3; FR-12 to FR-20; AC-05 to AC-08; ADR 0003).
+// Seat A is created first and holds X in these tests (scripted D1 value 0), so A moves first.
+// The room is set to "playing" directly: the start delay (7.2 step 5) is not part of this change.
+const ROOM = "K7Q4MR";
+
+function playingRoom(): Harness {
+  const h = makeHarness([...CODE_K7Q4MR, 0], [TOKEN_A, TOKEN_B]);
+  createdRoom(h, "sockA");
+  const joined = h.service.joinRoom({ code: ROOM, name: "Bo", socketId: "sockB" });
+  if (!joined.ok) throw new Error(`setup failed: ${joined.error}`);
+  setPhase(h, "playing");
+  return h;
+}
+
+function setPhase(h: Harness, phase: Room["phase"]): void {
+  const room = h.store.getRoom(ROOM);
+  if (room === undefined) throw new Error("setup failed: no room");
+  room.phase = phase;
+  h.store.saveRoom(room);
+}
+
+// Plays a list of moves, each as [socketId, index], and fails the test if any is refused.
+function play(h: Harness, moves: [string, number][]): void {
+  for (const [socketId, index] of moves) {
+    const result = h.service.applyMove({ socketId, index });
+    if (!result.ok) throw new Error(`setup move ${index} by ${socketId} refused: ${result.error}`);
+  }
+}
+
+describe("applyMove turn and cell rules (AC-05, AC-06, FR-13 to FR-15)", () => {
+  test("a move by the player whose turn it is not is rejected with NOT_YOUR_TURN", () => {
+    const h = playingRoom();
+    const before = h.store.getRoom(ROOM);
+
+    expect(h.service.applyMove({ socketId: "sockB", index: 4 })).toEqual({
+      ok: false,
+      error: "NOT_YOUR_TURN",
+    });
+    expect(h.store.getRoom(ROOM)).toEqual(before);
+  });
+
+  test("a rejected out-of-turn move publishes no room event", () => {
+    const h = playingRoom();
+    const eventsBefore = h.roomChanged.length;
+
+    h.service.applyMove({ socketId: "sockB", index: 4 });
+
+    expect(h.roomChanged.length).toBe(eventsBefore);
+  });
+
+  test("a legal move places the mark and passes the turn to the other mark (FR-15)", () => {
+    const h = playingRoom();
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 4 })).toEqual({ ok: true });
+
+    const game = h.store.getRoom(ROOM)?.game;
+    expect(game?.board[4]).toBe("X");
+    expect(game?.turn).toBe("O");
+    expect(h.store.getRoom(ROOM)?.lastActivityAt).toBe(1_000);
+  });
+
+  test("the player who just moved cannot move again until the other player has moved", () => {
+    const h = playingRoom();
+    play(h, [["sockA", 0]]);
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 1 })).toEqual({
+      ok: false,
+      error: "NOT_YOUR_TURN",
+    });
+  });
+
+  test("AC-06: a move on an occupied cell by the player to move is rejected with CELL_TAKEN", () => {
+    const h = playingRoom();
+    play(h, [["sockA", 0]]);
+    const before = h.store.getRoom(ROOM);
+
+    expect(h.service.applyMove({ socketId: "sockB", index: 0 })).toEqual({
+      ok: false,
+      error: "CELL_TAKEN",
+    });
+    expect(h.store.getRoom(ROOM)).toEqual(before);
+  });
+
+  test("an index outside 0..8 is rejected with INVALID_PAYLOAD and changes nothing", () => {
+    const h = playingRoom();
+    const before = h.store.getRoom(ROOM);
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 9 })).toEqual({
+      ok: false,
+      error: "INVALID_PAYLOAD",
+    });
+    expect(h.store.getRoom(ROOM)).toEqual(before);
+  });
+});
+
+describe("applyMove game state (AC-07, AC-08, FR-16 to FR-18)", () => {
+  test("AC-07: three in a row by X ends the game, scores seat A and starts the countdown", () => {
+    const h = playingRoom();
+    // X: 0, 1, 2 (top row). O: 3, 4.
+    play(h, [
+      ["sockA", 0],
+      ["sockB", 3],
+      ["sockA", 1],
+      ["sockB", 4],
+    ]);
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 2 })).toEqual({ ok: true });
+
+    const room = h.store.getRoom(ROOM);
+    expect(room?.game).toMatchObject({
+      status: "won",
+      winner: "X",
+      winningLine: [0, 1, 2],
+      turn: "X", // the turn only passes when the game goes on (7.3 step 8)
+    });
+    expect(room?.players.A?.wins).toBe(1);
+    expect(room?.players.B?.wins).toBe(0);
+    expect(room?.draws).toBe(0);
+    expect(room?.gamesCompleted).toBe(1);
+    expect(room?.phase).toBe("game_over_countdown");
+    expect(room?.nextGameAt).toBe(1_000 + 10_000);
+  });
+
+  test("AC-07: three in a row by O scores seat B, not seat A", () => {
+    const h = playingRoom();
+    // X: 0, 1, 8. O: 3, 4, 5 (middle row).
+    play(h, [
+      ["sockA", 0],
+      ["sockB", 3],
+      ["sockA", 1],
+      ["sockB", 4],
+      ["sockA", 8],
+    ]);
+
+    expect(h.service.applyMove({ socketId: "sockB", index: 5 })).toEqual({ ok: true });
+
+    const room = h.store.getRoom(ROOM);
+    expect(room?.game).toMatchObject({ status: "won", winner: "O", winningLine: [3, 4, 5] });
+    expect(room?.players.A?.wins).toBe(0);
+    expect(room?.players.B?.wins).toBe(1);
+    expect(room?.gamesCompleted).toBe(1);
+  });
+
+  test("AC-08: a full board with no line is a draw, increments draws and ends the game", () => {
+    const h = playingRoom();
+    // Final board: X O X / X O O / O X X. No line for either mark.
+    play(h, [
+      ["sockA", 0],
+      ["sockB", 1],
+      ["sockA", 2],
+      ["sockB", 4],
+      ["sockA", 3],
+      ["sockB", 5],
+      ["sockA", 7],
+      ["sockB", 6],
+    ]);
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 8 })).toEqual({ ok: true });
+
+    const room = h.store.getRoom(ROOM);
+    expect(room?.game).toMatchObject({ status: "draw", winner: null, winningLine: null });
+    expect(room?.game?.board.every((cell) => cell !== null)).toBe(true);
+    expect(room?.draws).toBe(1);
+    expect(room?.players.A?.wins).toBe(0);
+    expect(room?.players.B?.wins).toBe(0);
+    expect(room?.gamesCompleted).toBe(1);
+    expect(room?.phase).toBe("game_over_countdown");
+    expect(room?.nextGameAt).toBe(1_000 + 10_000);
+  });
+
+  test("a finished game refuses further moves with GAME_NOT_ACTIVE", () => {
+    const h = playingRoom();
+    play(h, [
+      ["sockA", 0],
+      ["sockB", 3],
+      ["sockA", 1],
+      ["sockB", 4],
+      ["sockA", 2],
+    ]);
+    const before = h.store.getRoom(ROOM);
+
+    expect(h.service.applyMove({ socketId: "sockB", index: 5 })).toEqual({
+      ok: false,
+      error: "GAME_NOT_ACTIVE",
+    });
+    expect(h.store.getRoom(ROOM)).toEqual(before);
+  });
+});
+
+describe("applyMove phase and membership checks (build spec 7.3)", () => {
+  test("a move while the room is starting is rejected with GAME_NOT_ACTIVE", () => {
+    const h = playingRoom();
+    setPhase(h, "starting");
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 0 })).toEqual({
+      ok: false,
+      error: "GAME_NOT_ACTIVE",
+    });
+  });
+
+  test("a move during the game-over countdown is rejected with GAME_NOT_ACTIVE", () => {
+    const h = playingRoom();
+    setPhase(h, "game_over_countdown");
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 0 })).toEqual({
+      ok: false,
+      error: "GAME_NOT_ACTIVE",
+    });
+  });
+
+  test("a move while a player is away is rejected with OPPONENT_AWAY", () => {
+    const h = playingRoom();
+    setPhase(h, "paused_disconnect");
+
+    expect(h.service.applyMove({ socketId: "sockA", index: 0 })).toEqual({
+      ok: false,
+      error: "OPPONENT_AWAY",
+    });
+  });
+
+  test("a socket that is not in a room is rejected with NOT_IN_ROOM", () => {
+    const h = playingRoom();
+
+    expect(h.service.applyMove({ socketId: "stranger", index: 0 })).toEqual({
+      ok: false,
+      error: "NOT_IN_ROOM",
+    });
+  });
+});
+
+describe("applyMove saves before it publishes (ADR 0003)", () => {
+  test("the room event fires only after the new board is stored", () => {
+    const store = createRoomStore();
+    const seen: (string | undefined)[] = [];
+    const events: RoomEvents = {
+      roomChanged: (code) => {
+        // Read back from the store at the moment the event is published.
+        seen.push(store.getRoom(code)?.game?.board[4] ?? undefined);
+      },
+      opponentLeft: () => undefined,
+      opponentDisconnected: () => undefined,
+      opponentReconnected: () => undefined,
+      roomClosed: () => undefined,
+    };
+    const tokens = [TOKEN_A, TOKEN_B];
+    const service = createRoomService({
+      store,
+      now: () => 1_000,
+      randomInt: scriptedRandom([...CODE_K7Q4MR, 0]),
+      randomToken: () => tokens.shift() ?? "",
+      events,
+      config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
+    });
+    service.createRoom({ name: "Ann", socketId: "sockA" });
+    service.joinRoom({ code: ROOM, name: "Bo", socketId: "sockB" });
+    const room = store.getRoom(ROOM);
+    if (room === undefined) throw new Error("setup failed");
+    room.phase = "playing";
+    store.saveRoom(room);
+    seen.length = 0;
+
+    expect(service.applyMove({ socketId: "sockA", index: 4 })).toEqual({ ok: true });
+    expect(seen).toEqual(["X"]);
+  });
+});
