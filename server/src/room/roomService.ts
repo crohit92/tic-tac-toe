@@ -6,7 +6,7 @@
 // - Clock, randomness and storage are injected. This file never calls Date.now or Math.random.
 // - Each method is synchronous: it reads the room, changes it and saves it once. No await.
 // - Events go out only after the store has been saved.
-import type { ErrorCode, Mark, Room, Seat } from "../../../shared/src/protocol";
+import type { ErrorCode, Mark, Room, RoomView, Seat } from "../../../shared/src/protocol";
 import { applyMove as applyMoveToBoard, legalMove, nextFirstMark } from "../game/rules";
 import { normaliseName } from "../util/names";
 import { generateRoomCode, isValidRoomCode } from "../util/roomCode";
@@ -512,6 +512,23 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     recordActivity,
     removeInactiveRooms,
   };
+}
+
+// The scorecard block of room:state (build spec 7.9; FR-35 to FR-40). Only reads the counts the
+// game stored on the room, so the view and the stored counts cannot drift apart. Wins belong to the
+// seat (A7). An empty seat shows no name or mark and zero wins. Abandoned and paused games never
+// reach a count, because only a finished game (won or draw) changes the room.
+export function scorecardOf(room: Room): RoomView["scores"] {
+  return {
+    A: seatScore(room.players.A),
+    B: seatScore(room.players.B),
+    draws: room.draws,
+    gamesCompleted: room.gamesCompleted,
+  };
+}
+
+function seatScore(player: Room["players"]["A"]): RoomView["scores"]["A"] {
+  return { name: player?.name ?? null, mark: player?.mark ?? null, wins: player?.wins ?? 0 };
 }
 
 // Seats that hold a player who is not connected.
