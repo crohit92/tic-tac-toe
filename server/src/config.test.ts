@@ -60,6 +60,24 @@ describe("loadConfig (ENG-53)", () => {
     );
   });
 
+  test("accepts * or an http(s) origin, reduced to the origin", () => {
+    expect(loadConfig({ CLIENT_ORIGIN: "*" }).clientOrigin).toBe("*");
+    expect(loadConfig({ CLIENT_ORIGIN: "http://localhost:5173/" }).clientOrigin).toBe(
+      "http://localhost:5173",
+    );
+  });
+
+  test("rejects a CLIENT_ORIGIN that is not * or an http(s) origin, without echoing it", () => {
+    const bad = "ftp://not-allowed.example.test";
+    expect(() => loadConfig({ CLIENT_ORIGIN: bad })).toThrow("CLIENT_ORIGIN must be");
+    expect(() => loadConfig({ CLIENT_ORIGIN: "not a url" })).toThrow("CLIENT_ORIGIN must be");
+    try {
+      loadConfig({ CLIENT_ORIGIN: bad });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(bad);
+    }
+  });
+
   test("an error message names the variable but does not echo its value", () => {
     try {
       loadConfig({ JOIN_RATE_LIMIT: "not-a-number-secret-value" });

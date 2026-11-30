@@ -56,7 +56,7 @@ function startGateway(joinLimit = 10): Gateway {
   let tokens = 0;
   const calls: string[] = [];
 
-  const realtime = createRealtime();
+  const realtime = createRealtime({ clientOrigin: "http://localhost:5173" });
   const events = createRoomEvents(realtime.io, () => service);
   const service: RoomService = createRoomService({
     store: createRoomStore(),

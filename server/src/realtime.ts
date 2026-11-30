@@ -13,9 +13,14 @@ export interface HealthCheckResponse {
   runtime: "bun";
 }
 
-export function createRealtime() {
+export interface RealtimeOptions {
+  // Origin allowed for cross-origin requests (CLIENT_ORIGIN, build spec section 10), or "*".
+  clientOrigin: string;
+}
+
+export function createRealtime(options: RealtimeOptions) {
   const io = new Server();
-  const engine = new Engine({ path: SOCKET_PATH });
+  const engine = new Engine({ path: SOCKET_PATH, cors: { origin: options.clientOrigin } });
   io.bind(engine);
 
   io.on("connection", (socket) => {

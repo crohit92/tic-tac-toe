@@ -44,13 +44,31 @@ function readInt(
   return value;
 }
 
+// CLIENT_ORIGIN is "*" (development only, build spec section 9) or one http or https origin.
+// A value with a path is reduced to its origin, so the CORS check compares like with like.
+// The error names the variable but never echoes its value.
+function readOrigin(env: Env): string {
+  const raw = read(env, "CLIENT_ORIGIN");
+  if (raw === "*") return raw;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('CLIENT_ORIGIN must be "*" or an http or https origin');
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error('CLIENT_ORIGIN must be "*" or an http or https origin');
+  }
+  return url.origin;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const port = readInt(env, "PORT", 1);
   if (port > 65535) throw new Error("PORT must be between 1 and 65535");
 
   return {
     port,
-    clientOrigin: read(env, "CLIENT_ORIGIN"),
+    clientOrigin: readOrigin(env),
     roomInactivityMs: readInt(env, "ROOM_INACTIVITY_MS", 1),
     sweepIntervalMs: readInt(env, "SWEEP_INTERVAL_MS", 1),
     nextGameDelayMs: readInt(env, "NEXT_GAME_DELAY_MS", 0),

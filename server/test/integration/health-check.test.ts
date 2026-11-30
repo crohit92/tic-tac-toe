@@ -7,8 +7,11 @@ import { createRealtime, HEALTH_CHECK_EVENT, type HealthCheckResponse } from "..
 let server: ReturnType<typeof Bun.serve>;
 let client: Socket | undefined;
 
+// The CLIENT_ORIGIN value the server is configured with (build spec section 10).
+const ALLOWED_ORIGIN = "http://localhost:5173";
+
 beforeEach(() => {
-  const realtime = createRealtime();
+  const realtime = createRealtime({ clientOrigin: ALLOWED_ORIGIN });
   // Port 0 asks the OS for a free port, so tests never share one.
   server = Bun.serve({
     port: 0,
@@ -52,5 +55,15 @@ describe("Socket.IO on Bun (M1)", () => {
   test("paths other than the Socket.IO path return 404", async () => {
     const res = await fetch(`${baseUrl()}/not-socket`);
     expect(res.status).toBe(404);
+  });
+
+  test("CORS allows only the configured CLIENT_ORIGIN", async () => {
+    const polling = `${baseUrl()}/socket.io/?EIO=4&transport=polling`;
+
+    const allowed = await fetch(polling, { headers: { Origin: ALLOWED_ORIGIN } });
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(ALLOWED_ORIGIN);
+
+    const other = await fetch(polling, { headers: { Origin: "https://other.example.test" } });
+    expect(other.headers.get("access-control-allow-origin")).not.toBe("https://other.example.test");
   });
 });
