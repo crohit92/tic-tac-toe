@@ -1,0 +1,7 @@
+{
+  "name": "fixture-workspace",
+  "private": true,
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

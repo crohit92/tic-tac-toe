@@ -12,6 +12,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
+    "check:imports": "bun run scripts/check-imports.ts",
+    "check:package-deps": "bun run scripts/check-package-deps.ts",
     "check:deps": "bun test scripts/check-deps.test.ts && depcruise --config .dependency-cruiser.cjs shared server client && eslint --max-warnings=0 --no-error-on-unmatched-pattern server/src/game server/src/room/roomService.ts server/src/room/timers.ts",
     "typecheck": "bun run --filter '*' typecheck"
   },

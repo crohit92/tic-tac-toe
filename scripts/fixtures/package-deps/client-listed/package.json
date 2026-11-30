@@ -1,0 +1,7 @@
+{
+  "name": "fixture-package-deps-client",
+  "private": true,
+  "devDependencies": {
+    "@tic-tac-toe/client": "workspace:*"
+  }
+}
