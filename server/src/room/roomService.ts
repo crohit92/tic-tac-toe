@@ -68,6 +68,10 @@ export interface DisconnectInput {
   socketId: string;
 }
 
+export interface LeaveInput {
+  socketId: string;
+}
+
 export interface ActivityInput {
   socketId: string;
 }
@@ -76,6 +80,8 @@ export interface RoomService {
   createRoom(input: CreateRoomInput): Result<{ code: string; seat: "A"; sessionToken: string }>;
   joinRoom(input: JoinRoomInput): Result<{ code: string; seat: Seat; sessionToken: string }>;
   applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
+  // room:leave (build spec 7.6; FR-46, FR-47, A5, A6). Frees the caller's seat for good.
+  leaveRoom(input: LeaveInput): { ok: true } | { ok: false; error: ErrorCode };
   // Starts the next game in every room whose countdown has ended (build spec 7.5, 7.7). Called by
   // the sweep, which also catches a countdown whose timer did not fire.
   runDueTasks(): void;
@@ -353,6 +359,55 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     events.roomChanged(mapping.code);
   }
 
+  // room:leave (build spec 7.6; FR-46, FR-47, A5, A6). The seat is cleared and its token deleted,
+  // so the player cannot resume it. A game in progress is abandoned, and the scores are kept (A7).
+  // The other player is told. When both seats are empty the room is deleted, so its code is
+  // rejected from then on (AC-14). Like the other commands, this saves before it publishes.
+  function leaveRoom(input: LeaveInput): { ok: true } | { ok: false; error: ErrorCode } {
+    const mapping = sockets.get(input.socketId);
+    if (mapping === undefined) return { ok: false, error: "NOT_IN_ROOM" };
+    sockets.delete(input.socketId);
+
+    const { code, seat } = mapping;
+    const room = store.getRoom(code);
+    if (room === undefined) return { ok: false, error: "NOT_IN_ROOM" };
+
+    const player = room.players[seat];
+    if (player === null) return { ok: false, error: "NOT_IN_ROOM" };
+
+    // The seat's time ledger goes with the seat, so there is no interval to close here.
+    const timestamp = now();
+    room.players[seat] = null;
+    store.deleteSession(player.sessionToken);
+    // Another tab of the same seat must not keep acting for a seat that no longer exists.
+    forgetSeatSockets(code, seat);
+
+    if (room.game !== null && room.game.status === "in_progress") {
+      room.game.status = "abandoned";
+    }
+
+    const otherSeat: Seat = seat === "A" ? "B" : "A";
+    const opponent = room.players[otherSeat];
+
+    if (opponent === null) {
+      // Both seats are empty: the room goes now (A5, AC-14).
+      store.deleteRoom(code);
+      events.roomClosed(code, "empty");
+      return { ok: true };
+    }
+
+    room.phase = "waiting_for_opponent";
+    room.phaseBeforePause = null;
+    room.pausedFor = null;
+    room.nextGameAt = null;
+    room.lastActivityAt = timestamp;
+
+    store.saveRoom(room);
+    events.opponentLeft(code, player.name);
+    events.roomChanged(code);
+    return { ok: true };
+  }
+
   // room:resume (build spec 7.4, FR-32, FR-33). The session token alone identifies the seat, so a
   // page reload returns the player to the same seat with the board, scores and timers unchanged.
   function resumeRoom(input: ResumeInput): Result<{ code: string; seat: Seat }> {
@@ -405,6 +460,13 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     return false;
   }
 
+  // Removes every socket mapping for the seat in this room.
+  function forgetSeatSockets(code: string, seat: Seat): void {
+    for (const [socketId, mapping] of sockets) {
+      if (mapping.code === code && mapping.seat === seat) sockets.delete(socketId);
+    }
+  }
+
   // room:activity (D11). A socket that is not in a room is ignored. Nothing else changes, so no
   // room event is published.
   function recordActivity(input: ActivityInput): void {
@@ -446,6 +508,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     runDueTasks,
     resumeRoom,
     handleDisconnect,
+    leaveRoom,
     recordActivity,
     removeInactiveRooms,
   };
