@@ -42,6 +42,7 @@ function makeHarness(): Harness {
     now: () => clock.now,
     // Every code character and the X draw take the same value: 0 gives code AAAAAA and X on seat A.
     randomInt: () => draw.value,
+    schedule: () => undefined,
     randomToken: () => {
       const next = tokens.shift();
       if (next === undefined) throw new Error("scripted token source ran out");
