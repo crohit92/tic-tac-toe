@@ -1,6 +1,6 @@
 // Server bootstrap (composition root, module architecture 2.2): the only place that builds the
 // concrete store, service, limiter and sweep, and reads the clock and the random source.
-import { loadConfig } from "./config";
+import { loadConfig, type Config } from "./config";
 import { createRoomService, type RoomService } from "./room/roomService";
 import { createRoomStore } from "./room/roomStore";
 import { startSweep } from "./room/sweep";
@@ -27,9 +27,17 @@ function randomToken(): string {
   return Buffer.from(bytes).toString("base64url");
 }
 
-const config = loadConfig();
+// Invalid configuration stops startup before anything is created, with one line that names the
+// variable and the rule. The raw value is never printed.
+let config: Config;
+try {
+  config = loadConfig();
+} catch (error) {
+  console.error(`Invalid configuration: ${(error as Error).message}`);
+  process.exit(1);
+}
 const port = config.port;
-const realtime = createRealtime();
+const realtime = createRealtime({ clientOrigin: config.clientOrigin });
 
 // The events are built before the service that publishes them, so they read `service` lazily.
 const events = createRoomEvents(realtime.io, () => service);
