@@ -1,0 +1,83 @@
+// The room screen (build spec 8.1, 8.2). Connects the room store and the socket helpers to the presentational components.
+import type { JSX } from "react";
+import { Board } from "../components/Board";
+import { PlayerPanel } from "../components/PlayerPanel";
+import { TurnBanner } from "../components/TurnBanner";
+import { getServerOffsetMs, sendMove } from "../lib/socket";
+import { useCountdown } from "../hooks/useCountdown";
+import { useRoomNotice, useRoomState } from "../state/roomStore";
+
+export function RoomPage(): JSX.Element {
+  const view = useRoomState();
+  const notice = useRoomNotice();
+  const secondsLeft = useCountdown(view?.nextGameAt ?? null, getServerOffsetMs());
+
+  if (view === null) {
+    const text = notice === "room_not_found" ? "This room is no longer available." : "Connecting…";
+    return (
+      <main>
+        <p role="status">{text}</p>
+      </main>
+    );
+  }
+
+  const myWins = view.scores[view.you.seat].wins;
+  const opponentWins = view.opponent ? view.scores[view.opponent.seat].wins : 0;
+  const isMyTurn = view.phase === "playing" && view.turn !== null && view.turn === view.you.mark;
+
+  function handleMove(index: number): void {
+    // Errors from the server are shown by the error-handling work (build spec 8.6).
+    sendMove(index).catch(() => undefined);
+  }
+
+  return (
+    <main
+      style={{ display: "grid", gap: "16px", padding: "16px", maxWidth: "480px", margin: "0 auto" }}
+    >
+      <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Room {view.code}</h1>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+        <PlayerPanel
+          name={view.you.name}
+          mark={view.you.mark}
+          wins={myWins}
+          isYou
+          active={isMyTurn}
+        />
+        {view.opponent ? (
+          <PlayerPanel
+            name={view.opponent.name}
+            mark={view.opponent.mark}
+            wins={opponentWins}
+            isYou={false}
+            active={
+              view.phase === "playing" && view.turn !== null && view.turn === view.opponent.mark
+            }
+          />
+        ) : null}
+      </div>
+
+      <TurnBanner
+        phase={view.phase}
+        code={view.code}
+        you={view.you}
+        opponent={view.opponent}
+        turn={view.turn}
+        gameStatus={view.gameStatus}
+        winner={view.winner}
+        nextGameNumber={view.scores.gamesCompleted + 1}
+        secondsLeft={secondsLeft}
+        pausedFor={view.pausedFor}
+      />
+
+      <Board
+        cells={view.board}
+        turn={view.turn}
+        myMark={view.you.mark}
+        phase={view.phase}
+        winningLine={view.winningLine}
+        onMove={handleMove}
+      />
+    </main>
+  );
+}
