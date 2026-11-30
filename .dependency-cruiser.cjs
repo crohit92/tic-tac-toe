@@ -165,6 +165,8 @@ module.exports = {
   options: {
     // Packages are not followed; only their edges from our code matter.
     doNotFollow: { path: "node_modules" },
+    // ENG-45: `import type` edges count too. A cycle made only of type imports still couples modules.
+    tsPreCompilationDeps: true,
     // Tests and e2e are not part of the module table (ENG-10 to ENG-12 cover them separately).
     exclude: { path: "(\\.test\\.tsx?$|^server/test/|^e2e/|^docs/)" },
   },
