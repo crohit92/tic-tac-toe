@@ -1,0 +1,7 @@
+{
+  "name": "fixture-good",
+  "private": true,
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
