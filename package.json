@@ -12,11 +12,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
-    "check:deps": "depcruise --config .dependency-cruiser.cjs shared server client && eslint --max-warnings=0 --no-error-on-unmatched-pattern server/src/game server/src/room/roomService.ts server/src/room/timers.ts",
+    "check:deps": "bun test scripts/check-deps.test.ts && depcruise --config .dependency-cruiser.cjs shared server client && eslint --max-warnings=0 --no-error-on-unmatched-pattern server/src/game server/src/room/roomService.ts server/src/room/timers.ts",
     "typecheck": "bun run --filter '*' typecheck"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/bun": "^1.4.5",
     "dependency-cruiser": "^18.9.0",
     "eslint": "10.16.0",
     "eslint-plugin-jsx-a11y": "6.10.2",
