@@ -33,8 +33,11 @@ Every script in the root `package.json` must be named here or in `README.md`. `b
 | `bun run typecheck`          | Runs `tsc --noEmit` in every workspace package.                                                                                                                                                                   |
 | `bun run check:deps`         | Runs the unit tests for the cycle rule, then dependency-cruiser on `shared`, `server` and `client`, then ESLint on the server's game and room rules. Fails on any boundary or cycle violation (ENG-40 to ENG-48). |
 | `bun run check:scripts-docs` | Fails if a root `package.json` script is not named in `README.md` or `CONTRIBUTING.md` (ENG-61).                                                                                                                  |
+| `bun run check:imports`      | Fails if an import in `shared/src` is not relative (ENG-50).                                                                                                                                                      |
+| `bun run check:package-deps` | Fails if `shared/package.json` lists an application as a dependency (ENG-41, ENG-51).                                                                                                                             |
+| `bun run check:secrets`      | Runs gitleaks over the repository's commits and fails on any finding not listed in `.gitleaksignore`. Needs `gitleaks` installed (`brew install gitleaks`) (ENG-52, ENG-54).                                      |
 
-These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `check:imports`, `check:package-deps`, `check:secrets`, `check`, `test`, `test:coverage`, `test:e2e`, `build`, `start`, `dev` and `ci`. Each one is documented here when it is added.
+These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `check`, `test`, `test:coverage`, `test:e2e`, `build`, `start`, `dev` and `ci`. Each one is documented here when it is added.
 
 ## CI
 
