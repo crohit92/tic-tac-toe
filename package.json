@@ -1,0 +1,17 @@
+{
+  "name": "tic-tac-toe",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "shared",
+    "server",
+    "client",
+    "e2e"
+  ],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
