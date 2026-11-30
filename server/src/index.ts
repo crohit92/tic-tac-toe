@@ -1,10 +1,61 @@
-// Server bootstrap: serves Socket.IO on Bun. Rooms and game logic land with later work items.
+// Server bootstrap (composition root, module architecture 2.2): the only place that builds the
+// concrete store, service, limiter and sweep, and reads the clock and the random source.
 import { loadConfig } from "./config";
+import { createRoomService, type RoomService } from "./room/roomService";
+import { createRoomStore } from "./room/roomStore";
+import { startSweep } from "./room/sweep";
 import { createRealtime } from "./realtime";
+import { createRoomEvents, registerHandlers } from "./socket/handlers";
+import { createRateLimiter } from "./socket/rateLimit";
+
+// Uniform random integer in 0 .. max - 1, from the Web Crypto API (Bun provides it globally).
+// Values above the largest multiple of max are rejected, so no result is favoured.
+function randomBelow(max: number): number {
+  const range = 0x1_0000_0000;
+  const limit = range - (range % max);
+  for (;;) {
+    const sample = new Uint32Array(1);
+    crypto.getRandomValues(sample);
+    const value = sample[0]!;
+    if (value < limit) return value % max;
+  }
+}
+
+// 32 random bytes, base64url without padding (SESSION_TOKEN_PATTERN in shared/protocol.ts).
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Buffer.from(bytes).toString("base64url");
+}
 
 const config = loadConfig();
 const port = config.port;
 const realtime = createRealtime();
+
+// The events are built before the service that publishes them, so they read `service` lazily.
+const events = createRoomEvents(realtime.io, () => service);
+
+const service: RoomService = createRoomService({
+  store: createRoomStore(),
+  now: () => Date.now(),
+  randomInt: randomBelow,
+  randomToken,
+  schedule: (job, delayMs) => {
+    setTimeout(job, delayMs);
+  },
+  events,
+  config: {
+    roomInactivityMs: config.roomInactivityMs,
+    nextGameDelayMs: config.nextGameDelayMs,
+    startDelayMs: config.startDelayMs,
+  },
+});
+
+registerHandlers(realtime.io, {
+  service,
+  limiter: createRateLimiter({ now: () => Date.now(), joinLimit: config.joinRateLimit }),
+  events,
+});
+startSweep({ service, intervalMs: config.sweepIntervalMs });
 
 Bun.serve({
   port,
