@@ -8,9 +8,11 @@
   },
   "dependencies": {
     "react": "^19",
+    "react-dom": "^19",
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@types/react": "^19"
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
   }
 }
