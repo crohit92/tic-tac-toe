@@ -10,7 +10,7 @@ import type { ErrorCode, Mark, Room, RoomView, Seat } from "../../../shared/src/
 import { applyMove as applyMoveToBoard, legalMove, nextFirstMark } from "../game/rules";
 import { normaliseName } from "../util/names";
 import { generateRoomCode, isValidRoomCode } from "../util/roomCode";
-import { closeInterval, openInterval } from "./timers";
+import { closeInterval, openInterval, timersView } from "./timers";
 import type { RoomStore } from "./roomStore";
 
 // A command outcome. Success carries the fields of the ack (build spec 6.2); failure carries one
@@ -91,6 +91,9 @@ export interface RoomService {
   recordActivity(input: ActivityInput): void;
   // Inactivity sweep (7.7, FR-48, FR-51): removes every room idle for ROOM_INACTIVITY_MS or more.
   removeInactiveRooms(): void;
+  // room:state payload for one viewer (6.4, ADR 0005). Undefined when the room is gone or the seat
+  // is empty. Never contains a session token.
+  viewFor(code: string, seat: Seat): RoomView | undefined;
 }
 
 // Upper bound on code draws. With a working random source a free code is found almost at once,
@@ -501,6 +504,50 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     }
   }
 
+  // Builds one viewer's RoomView (6.4). Every field is copied by name, so no session token can
+  // reach the view, whatever is later added to Player.
+  function viewFor(code: string, seat: Seat): RoomView | undefined {
+    const room = store.getRoom(code);
+    if (room === undefined) return undefined;
+
+    const you = room.players[seat];
+    if (you === null) return undefined;
+
+    const otherSeat: Seat = seat === "A" ? "B" : "A";
+    const opponent = room.players[otherSeat];
+    const pausedSeat = room.pausedFor;
+    const pausedPlayer = pausedSeat === null ? null : room.players[pausedSeat];
+    const timestamp = now();
+
+    return {
+      code: room.code,
+      phase: room.phase,
+      you: { seat, name: you.name, mark: you.mark },
+      opponent:
+        opponent === null
+          ? null
+          : {
+              seat: otherSeat,
+              name: opponent.name,
+              mark: opponent.mark,
+              connected: opponent.connected,
+            },
+      board: room.game?.board ?? null,
+      turn: room.game?.turn ?? null,
+      gameStatus: room.game?.status ?? null,
+      winner: room.game?.winner ?? null,
+      winningLine: room.game?.winningLine ?? null,
+      scores: scorecardOf(room),
+      timers: { ...timersView(room.players, timestamp), serverNow: timestamp },
+      nextGameAt: room.nextGameAt,
+      pausedFor:
+        pausedSeat !== null && pausedPlayer !== null
+          ? { seat: pausedSeat, name: pausedPlayer.name }
+          : null,
+      inactivityDeadline: room.lastActivityAt + deps.config.roomInactivityMs,
+    };
+  }
+
   return {
     createRoom,
     joinRoom,
@@ -511,6 +558,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     leaveRoom,
     recordActivity,
     removeInactiveRooms,
+    viewFor,
   };
 }
 
