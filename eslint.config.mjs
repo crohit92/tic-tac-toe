@@ -58,6 +58,27 @@ export default tseslint.config(
     },
   },
 
+  // Client room store: only lib/socket.ts writes it (ADR 0008, build spec 8.6).
+  {
+    files: ["client/src/**/*.{ts,tsx}"],
+    // Tests reset and seed the store directly; the rule guards production code only.
+    ignores: ["client/src/lib/socket.ts", "client/src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/state/roomStore"],
+              importNames: ["setRoomView", "clearRoom"],
+              message: "Only lib/socket.ts writes the room store (ADR 0008).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Banned globals in the deterministic modules (ENG-48, ADR 0007). Time and randomness reach these
   // modules through injected dependencies. Only server/src/index.ts and server/src/config.ts may use them.
   // `bun run check:deps` runs this rule on the same paths.

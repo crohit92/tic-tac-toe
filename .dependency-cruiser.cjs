@@ -71,6 +71,14 @@ module.exports = {
       to: { path: SRV.roomStore },
     },
     {
+      name: "only-socket-module-imports-socket-io-client",
+      severity: "error",
+      comment:
+        "ADR 0008: lib/socket.ts is the only client module that imports socket.io-client. Pages and components use its exports.",
+      from: { path: CLIENT, pathNot: "^client/src/lib/socket\\.ts$" },
+      to: { path: "^node_modules/(\\.bun/)?socket\\.io-client[@/]", dependencyTypes: NPM },
+    },
+    {
       name: "components-not-socket-or-state",
       severity: "error",
       comment:
