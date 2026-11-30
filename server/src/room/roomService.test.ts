@@ -59,6 +59,7 @@ function makeHarness(randomValues: number[] = [], tokens: string[] = []): Harnes
       return next;
     },
     events,
+    schedule: () => undefined,
     config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
   };
   return { service: createRoomService(deps), store, roomChanged };
@@ -191,6 +192,7 @@ describe("createRoom (AC-01, FR-02, A9, A10)", () => {
         opponentReconnected: () => undefined,
         roomClosed: () => undefined,
       },
+      schedule: () => undefined,
       config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
     });
 
@@ -285,6 +287,7 @@ describe("joinRoom (AC-02, AC-03, AC-04, FR-04 to FR-07)", () => {
         opponentReconnected: () => undefined,
         roomClosed: () => undefined,
       },
+      schedule: () => undefined,
       config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
     });
     service.createRoom({ name: "Ann", socketId: "sockA" });
@@ -624,6 +627,7 @@ describe("applyMove saves before it publishes (ADR 0003)", () => {
       randomInt: scriptedRandom([...CODE_K7Q4MR, 0]),
       randomToken: () => tokens.shift() ?? "",
       events,
+      schedule: () => undefined,
       config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
     });
     service.createRoom({ name: "Ann", socketId: "sockA" });

@@ -61,6 +61,7 @@ function makeService(): RoomService {
       return next;
     },
     events,
+    schedule: () => undefined,
     config: { roomInactivityMs: 1_800_000, nextGameDelayMs: 10_000, startDelayMs: 3_000 },
   });
 }

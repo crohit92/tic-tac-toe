@@ -6,7 +6,7 @@
 // - Each method is synchronous: it reads the room, changes it and saves it once. No await.
 // - Events go out only after the store has been saved.
 import type { ErrorCode, Mark, Room, Seat } from "../../../shared/src/protocol";
-import { applyMove as applyMoveToBoard, legalMove } from "../game/rules";
+import { applyMove as applyMoveToBoard, legalMove, nextFirstMark } from "../game/rules";
 import { normaliseName } from "../util/names";
 import { generateRoomCode, isValidRoomCode } from "../util/roomCode";
 import type { RoomStore } from "./roomStore";
@@ -34,6 +34,8 @@ export interface RoomServiceDeps {
   now: () => number; // injected clock
   randomInt: (max: number) => number; // injected random source: returns 0 .. max - 1
   randomToken: () => string; // 32 random bytes, base64url
+  // Runs `job` once after `delayMs`. The composition root passes a real timer; tests pass a fake.
+  schedule: (job: () => void, delayMs: number) => void;
   events: RoomEvents;
   config: RoomServiceConfig;
 }
@@ -58,6 +60,9 @@ export interface RoomService {
   createRoom(input: CreateRoomInput): Result<{ code: string; seat: "A"; sessionToken: string }>;
   joinRoom(input: JoinRoomInput): Result<{ code: string; seat: Seat; sessionToken: string }>;
   applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
+  // Starts the next game in every room whose countdown has ended (build spec 7.5, 7.7). Called by
+  // the sweep, which also catches a countdown whose timer did not fire.
+  runDueTasks(): void;
 }
 
 // Upper bound on code draws. With a working random source a free code is found almost at once,
@@ -70,7 +75,7 @@ export function pickXSeat(randomInt: (max: number) => number): Seat {
 }
 
 export function createRoomService(deps: RoomServiceDeps): RoomService {
-  const { store, now, randomInt, randomToken, events } = deps;
+  const { store, now, randomInt, randomToken, schedule, events } = deps;
 
   // socketId -> the room and seat this socket occupies (kept here, not in the store).
   const sockets = new Map<string, { code: string; seat: Seat }>();
@@ -244,10 +249,53 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
 
     store.saveRoom(room);
     events.roomChanged(room.code);
+
+    if (room.phase === "game_over_countdown") {
+      // The timer is the fast path (7.5). The sweep is the backstop if it never fires.
+      const code = room.code;
+      schedule(() => startNextGameIfDue(code), deps.config.nextGameDelayMs);
+    }
     return { ok: true };
   }
 
-  return { createRoom, joinRoom, applyMove };
+  // Auto-restart (build spec 7.5; FR-25 to FR-29; A1; AC-09). Does nothing unless the room is still
+  // in its countdown, the countdown has ended, and both players are connected (FR-29). A timer
+  // from an earlier game finds nextGameAt in the future and does nothing.
+  function startNextGameIfDue(code: string): void {
+    const room = store.getRoom(code);
+    if (room === undefined) return;
+    if (room.phase !== "game_over_countdown" || room.game === null) return;
+    if (room.nextGameAt === null || room.nextGameAt > now()) return;
+
+    const { A, B } = room.players;
+    if (A === null || B === null || !A.connected || !B.connected) return;
+
+    const previous = room.game;
+    // A1: the first move alternates. Draws alternate too.
+    const firstMark = nextFirstMark(previous.firstMark);
+    room.game = {
+      index: previous.index + 1,
+      board: [null, null, null, null, null, null, null, null, null],
+      turn: firstMark,
+      status: "in_progress",
+      winner: null,
+      winningLine: null,
+      firstMark,
+    };
+    room.phase = "playing";
+    room.nextGameAt = null;
+
+    store.saveRoom(room);
+    events.roomChanged(code);
+  }
+
+  function runDueTasks(): void {
+    for (const room of store.listRooms()) {
+      startNextGameIfDue(room.code);
+    }
+  }
+
+  return { createRoom, joinRoom, applyMove, runDueTasks };
 }
 
 // The seat that holds the given mark (D1: each seat has one mark for the whole room).
