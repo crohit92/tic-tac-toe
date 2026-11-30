@@ -6,6 +6,7 @@
 // - Each method is synchronous: it reads the room, changes it and saves it once. No await.
 // - Events go out only after the store has been saved.
 import type { ErrorCode, Mark, Room, Seat } from "../../../shared/src/protocol";
+import { applyMove as applyMoveToBoard, legalMove } from "../game/rules";
 import { normaliseName } from "../util/names";
 import { generateRoomCode, isValidRoomCode } from "../util/roomCode";
 import type { RoomStore } from "./roomStore";
@@ -48,9 +49,15 @@ export interface JoinRoomInput {
   socketId: string;
 }
 
+export interface MoveInput {
+  socketId: string;
+  index: number;
+}
+
 export interface RoomService {
   createRoom(input: CreateRoomInput): Result<{ code: string; seat: "A"; sessionToken: string }>;
   joinRoom(input: JoinRoomInput): Result<{ code: string; seat: Seat; sessionToken: string }>;
+  applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
 }
 
 // Upper bound on code draws. With a working random source a free code is found almost at once,
@@ -184,5 +191,70 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     return { ok: true as const, code, seat, sessionToken };
   }
 
-  return { createRoom, joinRoom };
+  // game:move (build spec 7.3; FR-12 to FR-20; AC-05 to AC-08). Runs as one synchronous unit:
+  // load, check, change, save, then publish (ADR 0003).
+  function applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode } {
+    const mapping = sockets.get(input.socketId);
+    if (mapping === undefined) return { ok: false, error: "NOT_IN_ROOM" };
+
+    const room = store.getRoom(mapping.code);
+    if (room === undefined) return { ok: false, error: "NOT_IN_ROOM" };
+
+    const player = room.players[mapping.seat];
+    if (player === null || player.mark === null) return { ok: false, error: "NOT_IN_ROOM" };
+
+    if (room.phase === "paused_disconnect") return { ok: false, error: "OPPONENT_AWAY" };
+    if (room.phase !== "playing" || room.game === null) {
+      return { ok: false, error: "GAME_NOT_ACTIVE" };
+    }
+
+    const game = room.game;
+    const error = legalMove(
+      { board: game.board, turn: game.turn, status: game.status },
+      input.index,
+      player.mark,
+    );
+    if (error !== null) return { ok: false, error };
+
+    const timestamp = now();
+    const result = applyMoveToBoard(game.board, input.index, player.mark);
+    game.board = result.board;
+    room.lastActivityAt = timestamp;
+
+    if (result.winner !== null || result.draw) {
+      // The game is over (FR-16, FR-17). Record the result on the room, then pause for the
+      // countdown before the next game (FR-25, D2). The countdown timer itself is set by the
+      // next-game logic (7.5).
+      if (result.winner !== null) {
+        game.status = "won";
+        game.winner = result.winner;
+        game.winningLine = result.winningLine;
+        const winningSeat = winnerSeat(room, result.winner);
+        room.players[winningSeat]!.wins += 1;
+      } else {
+        game.status = "draw";
+        room.draws += 1;
+      }
+      room.gamesCompleted += 1;
+      room.phase = "game_over_countdown";
+      room.nextGameAt = timestamp + deps.config.nextGameDelayMs;
+    } else {
+      game.turn = otherMark(player.mark);
+    }
+
+    store.saveRoom(room);
+    events.roomChanged(room.code);
+    return { ok: true };
+  }
+
+  return { createRoom, joinRoom, applyMove };
+}
+
+// The seat that holds the given mark (D1: each seat has one mark for the whole room).
+function winnerSeat(room: Room, mark: Mark): Seat {
+  return room.players.A?.mark === mark ? "A" : "B";
+}
+
+function otherMark(mark: Mark): Mark {
+  return mark === "X" ? "O" : "X";
 }
