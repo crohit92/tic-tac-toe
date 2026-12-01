@@ -2,6 +2,7 @@
 // While mounted it reports real input to the server (8.7) and shows the inactivity warning (8.3).
 import { useEffect, useState, type JSX } from "react";
 import { Board } from "../components/Board";
+import { CopyCodeButton } from "../components/CopyCodeButton";
 import { InactivityWarning } from "../components/InactivityWarning";
 import { PlayerPanel } from "../components/PlayerPanel";
 import { TurnBanner } from "../components/TurnBanner";
@@ -68,6 +69,7 @@ export function RoomPage(): JSX.Element {
       style={{ display: "grid", gap: "16px", padding: "16px", maxWidth: "480px", margin: "0 auto" }}
     >
       <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Room {view.code}</h1>
+      <CopyCodeButton code={view.code} prominent={view.phase === "waiting_for_opponent"} />
       <p style={{ margin: 0 }}>Total time: {formatClock(myTime + opponentTime)}</p>
 
       {warningMinutes !== null ? <InactivityWarning minutesLeft={warningMinutes} /> : null}
