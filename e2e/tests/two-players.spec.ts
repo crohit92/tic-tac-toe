@@ -15,16 +15,9 @@ test.describe("two players in one room", () => {
     await expect(guest.page.getByText(host.name, { exact: true })).toBeVisible();
   });
 
-  // KNOWN BUG: the first game never starts. A room with two players enters the "starting" phase
-  // (server/src/room/roomService.ts joinRoom), but nothing moves it to "playing": START_DELAY_MS
-  // (startDelayMs) is read and never used, and only game over schedules the next game. The board
-  // stays disabled. test.fail keeps the suite green while the bug is open and fails the run once it
-  // is fixed: then delete this line.
   test("AC-02: a move made by one player appears on both screens", async ({
     players: { host, guest },
   }) => {
-    test.fail(true, "Known bug: game 1 never leaves the starting phase (startDelayMs is unused).");
-
     const code = await createRoom(host);
     await joinRoom(guest, code);
 

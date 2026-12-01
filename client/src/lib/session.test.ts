@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import {
   NAME_STORAGE_KEY,
   clearSession,
+  findStoredRoomCode,
   loadName,
   loadSession,
   saveName,
@@ -78,5 +79,18 @@ describe("session storage (build spec 8.4)", () => {
     } finally {
       Reflect.deleteProperty(globalThis, "localStorage");
     }
+  });
+
+  it("findStoredRoomCode returns the room of a valid stored session, and null when there is none", () => {
+    expect(findStoredRoomCode()).toBeNull();
+    saveSession(CODE, { sessionToken: TOKEN, seat: "A", name: "Ada" });
+    expect(findStoredRoomCode()).toBe(CODE);
+  });
+
+  it("findStoredRoomCode skips and removes a stored value that fails validation", () => {
+    localStorage.setItem(sessionStorageKey("BROKEN"), "not json");
+    saveSession(CODE, { sessionToken: TOKEN, seat: "A", name: "Ada" });
+    expect(findStoredRoomCode()).toBe(CODE);
+    expect(localStorage.getItem(sessionStorageKey("BROKEN"))).toBeNull();
   });
 });

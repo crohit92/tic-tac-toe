@@ -224,7 +224,25 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     sockets.set(input.socketId, { code, seat });
     events.roomChanged(code);
 
+    if (room.phase === "starting") scheduleFirstGame(code);
+
     return { ok: true as const, code, seat, sessionToken };
+  }
+
+  // Build spec 7.2 step 5: after START_DELAY_MS, game 1 moves from "starting" to "playing". The job
+  // does nothing unless the room is still "starting". A pause during the delay leaves the phase at
+  // "paused_disconnect", so resumeRoom schedules the job again when the room returns to "starting".
+  function scheduleFirstGame(code: string): void {
+    schedule(() => startFirstGameIfStarting(code), deps.config.startDelayMs);
+  }
+
+  function startFirstGameIfStarting(code: string): void {
+    const room = store.getRoom(code);
+    if (room === undefined || room.phase !== "starting") return;
+
+    room.phase = "playing";
+    store.saveRoom(room);
+    events.roomChanged(code);
   }
 
   // game:move (build spec 7.3; FR-12 to FR-20; AC-05 to AC-08). Runs as one synchronous unit:
@@ -441,6 +459,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         room.phase = room.phaseBeforePause ?? "playing";
         room.phaseBeforePause = null;
         room.pausedFor = null;
+        if (room.phase === "starting") scheduleFirstGame(session.code);
       } else {
         // The other seat is still away, so the room keeps waiting for it (FR-31).
         room.pausedFor = away[0]!;

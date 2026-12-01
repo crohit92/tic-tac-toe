@@ -9,8 +9,10 @@ import {
 
 export const NAME_STORAGE_KEY = "ttt:name";
 
+const SESSION_KEY_PREFIX = "ttt:session:";
+
 export function sessionStorageKey(code: string): string {
-  return `ttt:session:${code}`;
+  return `${SESSION_KEY_PREFIX}${code}`;
 }
 
 export interface StoredSession {
@@ -62,6 +64,26 @@ export function loadSession(code: string): StoredSession | null {
   const session = parseStoredSession(raw);
   if (session === null) remove(key);
   return session;
+}
+
+// The code of a room this browser holds a valid session for, or null. Used on page load so a refresh
+// returns the player to their seat (build spec 8.4). Keys that fail validation are removed on read.
+export function findStoredRoomCode(): string | null {
+  const keys: string[] = [];
+  try {
+    const store = storage();
+    for (let i = 0; store !== null && i < store.length; i++) {
+      const key = store.key(i);
+      if (key !== null && key.startsWith(SESSION_KEY_PREFIX)) keys.push(key);
+    }
+  } catch {
+    return null;
+  }
+  for (const key of keys) {
+    const code = key.slice(SESSION_KEY_PREFIX.length);
+    if (loadSession(code) !== null) return code;
+  }
+  return null;
 }
 
 export function saveSession(code: string, session: StoredSession): void {

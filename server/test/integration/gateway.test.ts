@@ -263,9 +263,9 @@ describe("room:state per viewer (ADR 0005)", () => {
   });
 
   test("a move gets its rule error as the ack, and both screens show the same phase", async () => {
-    // Game 1 sits in `starting` after the second join. The service does not yet move it to
-    // `playing` after START_DELAY_MS (build spec 7.2 step 5, a gap outside this work item), so the
-    // gateway's answer here is GAME_NOT_ACTIVE. The move itself is covered by the service tests.
+    // Game 1 sits in `starting` after the second join, and the move comes before START_DELAY_MS has
+    // passed, so the gateway's answer here is GAME_NOT_ACTIVE. The start itself is covered by
+    // roomService.start.test.ts.
     const gateway = startGateway();
     const { a, b } = await twoPlayers(gateway);
     await until(() => latestView(b) !== undefined, "room:state for B");
