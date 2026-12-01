@@ -204,6 +204,17 @@ describe("the sweep removes idle rooms (AC-15, AC-16, FR-48, D11)", () => {
     expect(h.closed).toEqual([{ code: "AAAAAA", reason: "inactive", roomStillStored: false }]);
   });
 
+  test("the periodic sweep (runDueTasks) removes idle rooms, not only removeInactiveRooms", () => {
+    // The sweep (sweep.ts) calls runDueTasks every interval. Calling removeInactiveRooms directly,
+    // as the tests above do, would hide a sweep that never reaches the removal.
+    const h = makeHarness();
+    createdRoom(h);
+    h.clock.now = START + ROOM_INACTIVITY_MS;
+    h.service.runDueTasks();
+    expect(h.store.getRoom("AAAAAA")).toBeUndefined();
+    expect(h.closed).toEqual([{ code: "AAAAAA", reason: "inactive", roomStillStored: false }]);
+  });
+
   test("AC-17 at server level: a connected player's activity keeps the room open past the old deadline", () => {
     const h = makeHarness();
     joinedRoom(h);

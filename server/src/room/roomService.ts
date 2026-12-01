@@ -82,8 +82,9 @@ export interface RoomService {
   applyMove(input: MoveInput): { ok: true } | { ok: false; error: ErrorCode };
   // room:leave (build spec 7.6; FR-46, FR-47, A5, A6). Frees the caller's seat for good.
   leaveRoom(input: LeaveInput): { ok: true } | { ok: false; error: ErrorCode };
-  // Starts the next game in every room whose countdown has ended (build spec 7.5, 7.7). Called by
-  // the sweep, which also catches a countdown whose timer did not fire.
+  // The periodic sweep (7.7): removes idle rooms (inactivity removal), then starts the next game in
+  // every room whose countdown has ended (7.5). Called by the sweep, which also catches a countdown
+  // whose timer did not fire.
   runDueTasks(): void;
   resumeRoom(input: ResumeInput): Result<{ code: string; seat: Seat }>;
   handleDisconnect(input: DisconnectInput): void;
@@ -339,6 +340,8 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   }
 
   function runDueTasks(): void {
+    // Removal first, so a room closed for inactivity is not also given a next game.
+    removeInactiveRooms();
     for (const room of store.listRooms()) {
       startNextGameIfDue(room.code);
     }
