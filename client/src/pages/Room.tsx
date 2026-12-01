@@ -15,6 +15,8 @@ import {
 } from "../lib/socket";
 import { useCountdown } from "../hooks/useCountdown";
 import { useInactivityWarning } from "../hooks/useInactivityWarning";
+import { useServerClock } from "../hooks/useServerClock";
+import { formatClock, liveTotalMs } from "../lib/time";
 import { useRoomNotice, useRoomState } from "../state/roomStore";
 
 export function RoomPage(): JSX.Element {
@@ -27,6 +29,9 @@ export function RoomPage(): JSX.Element {
     getServerOffsetMs(),
     connected,
   );
+
+  // Re-read once a second while a room is shown, so the timers keep running on screen (FR-41 to FR-45).
+  const serverNow = useServerClock(view !== null, getServerOffsetMs());
 
   useEffect(() => onConnectionChange(setConnected), []);
   useEffect(
@@ -43,6 +48,12 @@ export function RoomPage(): JSX.Element {
     );
   }
 
+  // Each clock is the server total at its sample, plus the time since then while it runs (6.5).
+  const sampledAt = view.timers.serverNow;
+  const myTime = liveTotalMs(view.timers[view.you.seat], sampledAt, serverNow);
+  const opponentTime = view.opponent
+    ? liveTotalMs(view.timers[view.opponent.seat], sampledAt, serverNow)
+    : 0;
   const myWins = view.scores[view.you.seat].wins;
   const opponentWins = view.opponent ? view.scores[view.opponent.seat].wins : 0;
   const isMyTurn = view.phase === "playing" && view.turn !== null && view.turn === view.you.mark;
@@ -57,6 +68,7 @@ export function RoomPage(): JSX.Element {
       style={{ display: "grid", gap: "16px", padding: "16px", maxWidth: "480px", margin: "0 auto" }}
     >
       <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Room {view.code}</h1>
+      <p style={{ margin: 0 }}>Total time: {formatClock(myTime + opponentTime)}</p>
 
       {warningMinutes !== null ? <InactivityWarning minutesLeft={warningMinutes} /> : null}
 
@@ -67,6 +79,7 @@ export function RoomPage(): JSX.Element {
           wins={myWins}
           isYou
           active={isMyTurn}
+          time={formatClock(myTime)}
         />
         {view.opponent ? (
           <PlayerPanel
@@ -77,6 +90,7 @@ export function RoomPage(): JSX.Element {
             active={
               view.phase === "playing" && view.turn !== null && view.turn === view.opponent.mark
             }
+            time={formatClock(opponentTime)}
           />
         ) : null}
       </div>

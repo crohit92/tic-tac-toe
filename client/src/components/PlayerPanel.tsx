@@ -10,6 +10,8 @@ export interface PlayerPanelProps {
   isYou: boolean;
   // True when it is this player's turn to move.
   active: boolean;
+  // The player's time in the room, already formatted (FR-41). Shown when given.
+  time?: string;
 }
 
 const ACTIVE_BORDER = "#2563eb";
@@ -44,6 +46,7 @@ export function PlayerPanel(props: PlayerPanelProps): JSX.Element {
         {props.mark === null ? "No mark yet" : `Mark ${props.mark}`}
       </p>
       <p style={{ margin: "4px 0" }}>{winsText}</p>
+      {props.time !== undefined ? <p style={{ margin: "4px 0" }}>Time: {props.time}</p> : null}
       {props.active ? (
         <p style={{ margin: "8px 0 0", fontWeight: 700, color: ACTIVE_BORDER }}>
           {turnLabel(props.name, props.isYou)}

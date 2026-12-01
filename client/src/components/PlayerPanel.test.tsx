@@ -19,6 +19,11 @@ describe("PlayerPanel", () => {
     expect(section.textContent).toContain("2 wins");
   });
 
+  it("shows the personal time when one is given", () => {
+    render(<PlayerPanel name="Sam" mark="O" wins={0} isYou={false} active={false} time="01:05" />);
+    expect(panel("Sam panel").textContent).toContain("Time: 01:05");
+  });
+
   it("uses the singular for one win", () => {
     render(<PlayerPanel name="Sam" mark="O" wins={1} isYou={false} active={false} />);
     expect(panel("Sam panel").textContent).toContain("1 win");

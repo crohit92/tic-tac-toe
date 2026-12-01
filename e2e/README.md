@@ -24,9 +24,13 @@ Playwright tests for the two-player acceptance criteria (ADR 0011, build spec se
 | AC-09 Game ends, countdown, automatic next game | `tests/game-over.spec.ts`: "a 10-second countdown appears on both screens, ..."                          |
 | AC-11 Player refreshes mid-game                 | `tests/refresh-and-disconnect.spec.ts`: "a refreshed player returns to the same seat, ..."               |
 | AC-12 Player closes the browser mid-game        | `tests/refresh-and-disconnect.spec.ts`: "when a player closes the browser, ..."                          |
-| AC-16 Both players idle, room deleted           | `tests/inactivity.spec.ts`                                                                               |
+| AC-15 Both players disconnected, room deleted   | `tests/inactivity.spec.ts`: "when both players are disconnected, ..."                                    |
+| AC-16 Both players idle, room deleted           | `tests/inactivity.spec.ts`: "a room with both players idle is closed on both screens, ..."               |
 | AC-17 One player away, room stays open          | `tests/inactivity.spec.ts`: "the room stays open while one player is away, ..."                          |
+| AC-18 Timers on screen                          | `tests/timers.spec.ts`                                                                                   |
 
-AC-11 timers: the app does not show per-player or combined timers yet (build spec 8.2, AC-18), so the timer part of AC-11 is not asserted. The test checks the seat, the board, the scores and the turn.
+AC-11 does not assert timers; it checks the seat, the board, the scores and the turn. The timers are checked under AC-18.
 
-A test marked `test.fail` passes while the bug exists. When the bug is fixed the test fails, and the `test.fail` line must be removed. Only AC-16 is marked this way: the inactivity sweep never removes idle rooms.
+AC-18 timers: `tests/timers.spec.ts` checks each player's time and the total on both screens (the total matches the sum within one second), and that a disconnected player's time stops and resumes. The Room screen shows the times from the server view, advanced by the running clock once a second (`client/src/lib/time.ts`).
+
+The inactivity tests wait for a closed room with a 30-second budget, because the shortened limit (20 seconds) is longer than the default expect timeout (10 seconds). A returning player whose room was removed is sent to Home, not to the "no longer available" notice: the server answers `SESSION_INVALID`, which build spec 8.6 does not map to a message.
