@@ -1,0 +1,4 @@
+# Fixture for the coverage gate (ADR 0012 section 12.4, ENG-20). Same threshold as the root bunfig.toml.
+[test]
+coverageReporter = ["text"]
+coverageThreshold = { lines = 0.8, functions = 0.8, statements = 0.8 }
