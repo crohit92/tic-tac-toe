@@ -72,6 +72,45 @@ describe("Room screen", () => {
     }
   });
 
+  it("counts down the 3-second start before game 1 from nextGameAt, using the server clock offset", () => {
+    vi.useFakeTimers();
+    try {
+      // The server clock is 500 ms ahead of the local clock, and the delay ends 3 s after the server's time.
+      vi.setSystemTime(new Date(1_000_000));
+      socketMocks.getServerOffsetMs.mockReturnValue(500);
+      setRoomView(
+        makeView({
+          phase: "starting",
+          turn: null,
+          gameStatus: null,
+          nextGameAt: 1_000_000 + 500 + 3_000,
+          // Far in the future, so the inactivity warning does not add a second status region.
+          inactivityDeadline: 1_000_000_000,
+          timers: {
+            A: { totalMs: 0, running: true },
+            B: { totalMs: 0, running: false },
+            combinedMs: 0,
+            serverNow: 1_000_500,
+          },
+        }),
+      );
+      render(<RoomPage />);
+      const status = () => screen.getByText(/^Game 1 starts in/).textContent;
+
+      expect(status()).toContain("Game 1 starts in 3…");
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(status()).toContain("Game 1 starts in 2…");
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(status()).toContain("Game 1 starts in 1…");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the room code, both players and the board once the view arrives", () => {
     setRoomView(makeView());
     render(<RoomPage />);

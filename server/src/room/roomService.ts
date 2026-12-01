@@ -219,29 +219,42 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       room.phase = "starting";
     }
 
+    // Set before the save, so the stored room carries nextGameAt.
+    if (room.phase === "starting") beginFirstGameDelay(room, timestamp);
+
     room.lastActivityAt = timestamp;
     store.saveRoom(room);
     store.saveSession(sessionToken, { code, seat });
     sockets.set(input.socketId, { code, seat });
     events.roomChanged(code);
 
-    if (room.phase === "starting") scheduleFirstGame(code);
-
     return { ok: true as const, code, seat, sessionToken };
   }
 
-  // Build spec 7.2 step 5: after START_DELAY_MS, game 1 moves from "starting" to "playing". The job
-  // does nothing unless the room is still "starting". A pause during the delay leaves the phase at
-  // "paused_disconnect", so resumeRoom schedules the job again when the room returns to "starting".
-  function scheduleFirstGame(code: string): void {
+  // Build spec 7.2 step 5 and OQ-3: after START_DELAY_MS, game 1 moves from "starting" to "playing".
+  // nextGameAt carries the end of that delay, so clients can show the start countdown (6.5). A pause
+  // during the delay leaves the phase at "paused_disconnect", so resumeRoom starts the delay again
+  // when the room returns to "starting".
+  function beginFirstGameDelay(room: Room, timestamp: number): void {
+    room.nextGameAt = timestamp + deps.config.startDelayMs;
+    const code = room.code;
     schedule(() => startFirstGameIfStarting(code), deps.config.startDelayMs);
   }
 
+  // Does nothing unless the room is still "starting". The delay is checked against nextGameAt: a job
+  // that runs before the delay has ended (a timer left over from before a pause, or a timer that
+  // fired early) waits for the rest of it, so game 1 is never started early and never dropped.
   function startFirstGameIfStarting(code: string): void {
     const room = store.getRoom(code);
-    if (room === undefined || room.phase !== "starting") return;
+    if (room === undefined || room.phase !== "starting" || room.nextGameAt === null) return;
+    const remainingMs = room.nextGameAt - now();
+    if (remainingMs > 0) {
+      schedule(() => startFirstGameIfStarting(code), remainingMs);
+      return;
+    }
 
     room.phase = "playing";
+    room.nextGameAt = null;
     store.saveRoom(room);
     events.roomChanged(code);
   }
@@ -462,7 +475,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         room.phase = room.phaseBeforePause ?? "playing";
         room.phaseBeforePause = null;
         room.pausedFor = null;
-        if (room.phase === "starting") scheduleFirstGame(session.code);
+        if (room.phase === "starting") beginFirstGameDelay(room, timestamp);
       } else {
         // The other seat is still away, so the room keeps waiting for it (FR-31).
         room.pausedFor = away[0]!;
