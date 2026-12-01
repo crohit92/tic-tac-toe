@@ -2,6 +2,7 @@
 // It states what happens next in words (FR-21, FR-23, FR-24), and announces changes politely (8.5).
 import type { JSX } from "react";
 import type { GameStatus, Mark, RoomPhase } from "../../../shared/src/protocol";
+import { INK } from "../lib/palette";
 
 export interface BannerPlayer {
   name: string;
@@ -130,7 +131,7 @@ export function TurnBanner(props: TurnBannerProps): JSX.Element {
         alignItems: "center",
         gap: "8px",
         fontSize: "1.25rem",
-        color: "#18181b",
+        color: INK,
       }}
     >
       {content.spinner ? <Spinner /> : null}

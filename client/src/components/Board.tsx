@@ -1,6 +1,7 @@
 // The 3x3 board (build spec 8.2, 8.3, 8.5). Presentational: it receives its state as props.
 import type { JSX } from "react";
 import type { Board as BoardCells, Mark, RoomPhase } from "../../../shared/src/protocol";
+import { CELL_BORDER, INK, PAPER, WIN_BORDER, WIN_FILL } from "../lib/palette";
 
 export interface BoardProps {
   // Null until game 1 starts. The board is then drawn empty and disabled (8.3 waiting and starting).
@@ -68,10 +69,10 @@ export function Board(props: BoardProps): JSX.Element {
               fontSize: "2rem",
               fontWeight: 700,
               cursor: enabled ? "pointer" : "default",
-              background: isWinning ? "#dcfce7" : "#ffffff",
-              border: isWinning ? "3px solid #15803d" : "2px solid #52525b",
+              background: isWinning ? WIN_FILL : PAPER,
+              border: isWinning ? `3px solid ${WIN_BORDER}` : `2px solid ${CELL_BORDER}`,
               borderRadius: "8px",
-              color: "#18181b",
+              color: INK,
             }}
           >
             {cell ?? ""}

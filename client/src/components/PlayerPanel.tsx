@@ -2,6 +2,7 @@
 // so the turn is shown by shape and words, not colour alone (FR-22, FR-23, AC-10).
 import type { JSX } from "react";
 import type { Mark } from "../../../shared/src/protocol";
+import { ACCENT, IDLE_BORDER, INK, PAPER } from "../lib/palette";
 
 export interface PlayerPanelProps {
   name: string;
@@ -13,9 +14,6 @@ export interface PlayerPanelProps {
   // The player's time in the room, already formatted (FR-41). Shown when given.
   time?: string;
 }
-
-const ACTIVE_BORDER = "#2563eb";
-const IDLE_BORDER = "#d4d4d8";
 
 // "Your turn" for the viewer, "[Name]'s turn" for the opponent (FR-23).
 export function turnLabel(name: string, isYou: boolean): string {
@@ -31,11 +29,11 @@ export function PlayerPanel(props: PlayerPanelProps): JSX.Element {
       data-active={props.active ? "true" : "false"}
       style={{
         flex: "1 1 160px",
-        border: `4px solid ${props.active ? ACTIVE_BORDER : IDLE_BORDER}`,
+        border: `4px solid ${props.active ? ACCENT : IDLE_BORDER}`,
         borderRadius: "8px",
         padding: "12px",
-        background: "#ffffff",
-        color: "#18181b",
+        background: PAPER,
+        color: INK,
       }}
     >
       <p style={{ margin: 0, fontWeight: 700 }}>
@@ -48,7 +46,7 @@ export function PlayerPanel(props: PlayerPanelProps): JSX.Element {
       <p style={{ margin: "4px 0" }}>{winsText}</p>
       {props.time !== undefined ? <p style={{ margin: "4px 0" }}>Time: {props.time}</p> : null}
       {props.active ? (
-        <p style={{ margin: "8px 0 0", fontWeight: 700, color: ACTIVE_BORDER }}>
+        <p style={{ margin: "8px 0 0", fontWeight: 700, color: ACCENT }}>
           {turnLabel(props.name, props.isYou)}
         </p>
       ) : null}
