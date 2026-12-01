@@ -18,7 +18,14 @@ bun install
 
 `bun install` installs all workspaces (`shared`, `server`, `client`, `e2e`) at once.
 
-The full run commands (`bun run dev` for development and `bun start` for a single process) are planned and will be listed here when the scripts are added to `package.json`. See [`docs/02-build-spec-for-ai-agent.md`](docs/02-build-spec-for-ai-agent.md), section 11.
+To run the app as one process, build it and start it:
+
+```sh
+bun run build   # client to client/dist, server to server/dist
+bun start       # serves the app and Socket.IO on one port (PORT, default 3000)
+```
+
+Then open http://localhost:3000. The development server (`bun run dev`) is planned; see [`docs/02-build-spec-for-ai-agent.md`](docs/02-build-spec-for-ai-agent.md), section 11.
 
 ## Test and check
 
@@ -34,12 +41,10 @@ The unit, component and end-to-end test commands are planned (see [`CONTRIBUTING
 
 ## Deploy
 
-Deployment is one process. The planned steps, from [`docs/02-build-spec-for-ai-agent.md`](docs/02-build-spec-for-ai-agent.md) section 11, are:
+Deployment is one process, with no database, Redis or Docker (build spec section 11):
 
 1. `bun run build`: builds the client to `client/dist` and the server to `server/dist`.
-2. `bun start`: the Bun server serves `client/dist` and the Socket.IO endpoint on one port.
-
-Neither script exists in `package.json` yet, so these steps cannot run today.
+2. `bun start`: the Bun server serves `client/dist` and the Socket.IO endpoint on one port. It stops at startup if the client has not been built.
 
 ## Documentation
 

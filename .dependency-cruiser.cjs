@@ -176,6 +176,7 @@ module.exports = {
     // ENG-45: `import type` edges count too. A cycle made only of type imports still couples modules.
     tsPreCompilationDeps: true,
     // Tests and e2e are not part of the module table (ENG-10 to ENG-12 cover them separately).
-    exclude: { path: "(\\.test\\.tsx?$|^server/test/|^e2e/|^docs/)" },
+    // Build output (client/dist, server/dist) is generated code, not source, so it is not scanned.
+    exclude: { path: "(\\.test\\.tsx?$|^server/test/|^e2e/|^docs/|^(client|server)/dist/)" },
   },
 };

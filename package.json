@@ -17,7 +17,9 @@
     "check:deps": "bun test scripts/check-deps.test.ts && depcruise --config .dependency-cruiser.cjs shared server client && eslint --max-warnings=0 --no-error-on-unmatched-pattern server/src/game server/src/room/roomService.ts server/src/room/timers.ts",
     "check:scripts-docs": "bun test scripts/check-scripts-docs.test.ts && bun scripts/check-scripts-docs.ts",
     "check:secrets": "bun test scripts/check-secrets.test.ts && bun scripts/check-secrets.ts",
-    "typecheck": "bun run --filter '*' typecheck"
+    "typecheck": "bun run --filter '*' typecheck",
+    "build": "bun run --filter @tic-tac-toe/client build && bun run --filter @tic-tac-toe/server build",
+    "start": "bun server/dist/index.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

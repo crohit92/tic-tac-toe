@@ -36,8 +36,10 @@ Every script in the root `package.json` must be named here or in `README.md`. `b
 | `bun run check:imports`      | Fails if an import in `shared/src` is not relative (ENG-50).                                                                                                                                                      |
 | `bun run check:package-deps` | Fails if `shared/package.json` lists an application as a dependency (ENG-41, ENG-51).                                                                                                                             |
 | `bun run check:secrets`      | Runs gitleaks over the repository's commits and fails on any finding not listed in `.gitleaksignore`. Needs `gitleaks` installed (`brew install gitleaks`) (ENG-52, ENG-54).                                      |
+| `bun run build`              | Builds the client to `client/dist` (Vite) and the server to `server/dist` (Bun bundle). Run it before `bun start` (build spec section 11).                                                                        |
+| `bun start`                  | Runs the built server, which serves the client and Socket.IO on one port. Needs `bun run build` first; no database, Redis or Docker.                                                                              |
 
-These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `check`, `test`, `test:coverage`, `test:e2e`, `build`, `start`, `dev` and `ci`. Each one is documented here when it is added.
+These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `check`, `test`, `test:coverage`, `test:e2e`, `dev` and `ci`. Each one is documented here when it is added.
 
 ## CI
 

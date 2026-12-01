@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "bun build src/index.ts --target bun --outdir dist"
   },
   "dependencies": {
     "@socket.io/bun-engine": "^0.1.2",
