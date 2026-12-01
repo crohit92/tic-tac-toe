@@ -18,6 +18,7 @@
     "check:scripts-docs": "bun test scripts/check-scripts-docs.test.ts && bun scripts/check-scripts-docs.ts",
     "check:secrets": "bun test scripts/check-secrets.test.ts && bun scripts/check-secrets.ts",
     "typecheck": "bun run --filter '*' typecheck",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run check:imports && bun run check:deps && bun run check:package-deps && bun run check:secrets && bun run check:scripts-docs",
     "build": "bun run --filter @tic-tac-toe/client build && bun run --filter @tic-tac-toe/server build",
     "test:coverage": "bun test --coverage && bun run --filter @tic-tac-toe/client test:coverage",
     "test:e2e": "bun run build && bun run --filter @tic-tac-toe/e2e test:e2e",

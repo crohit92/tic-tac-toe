@@ -1,6 +1,8 @@
 # Azure Pipelines definition for the TicTacToe repository (ENG-60). It runs on pull requests and on pushes to main (ENG-62).
-# This pipeline currently runs the install and the coverage gate (ENG-63 stages 1 and 3), and publishes the coverage
-# reports as artifacts (ENG-66). The check, build and end-to-end stages are added later.
+# The stages run in this order, and a failure stops the run (ENG-63):
+#   install, check, test:coverage, build, test:e2e.
+# Coverage, test and Playwright reports are published as artifacts (ENG-66).
+# Branch policy makes this pipeline a required check before merge (ENG-64); see CONTRIBUTING.md.
 trigger:
   branches:
     include:
@@ -17,15 +19,36 @@ pool:
 variables:
   # Matches the packageManager field in package.json (ENG-65).
   bunVersion: "1.4.5"
+  # Pinned gitleaks release for check:secrets. The SHA-256 is the one published in the release's checksums file.
+  gitleaksVersion: "8.30.1"
+  gitleaksSha256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 
 steps:
+  # check:secrets scans the git history, so the clone must include all commits, not a shallow copy.
+  - checkout: self
+    fetchDepth: 0
+
   - bash: |
       curl -fsSL https://bun.sh/install | bash -s "bun-v$(bunVersion)"
       echo "##vso[task.prependpath]$HOME/.bun/bin"
     displayName: Install Bun $(bunVersion)
 
+  - bash: |
+      set -euo pipefail
+      archive="$(Agent.TempDirectory)/gitleaks.tar.gz"
+      curl -fsSL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v$(gitleaksVersion)/gitleaks_$(gitleaksVersion)_linux_x64.tar.gz"
+      echo "$(gitleaksSha256)  $archive" | sha256sum --check --strict
+      mkdir -p "$(Agent.TempDirectory)/gitleaks-bin"
+      tar -xzf "$archive" -C "$(Agent.TempDirectory)/gitleaks-bin" gitleaks
+      echo "##vso[task.prependpath]$(Agent.TempDirectory)/gitleaks-bin"
+    displayName: Install gitleaks $(gitleaksVersion) (checksum verified)
+
   - bash: bun install --frozen-lockfile
     displayName: Install dependencies (frozen lockfile)
+
+  # Static checks: format, lint, typecheck, import, dependency, package dependency, secret and script documentation rules.
+  - bash: bun run check
+    displayName: Check (format, lint, typecheck, rules, secrets, docs)
 
   # Fails below 80% coverage. The threshold lives in bunfig.toml and client/vitest.config.ts, not here (ENG-21).
   - bash: bun run test:coverage
@@ -46,3 +69,31 @@ steps:
       targetPath: $(Build.ArtifactStagingDirectory)/coverage
       artifact: coverage-reports
     displayName: Publish coverage reports
+
+  - bash: bun run build
+    displayName: Build client and server
+
+  # test:e2e builds the app again before it runs Playwright. CI sets CI=true so the Playwright config uses one worker
+  # and rejects test.only (e2e/playwright.config.ts).
+  - bash: |
+      bunx playwright install --with-deps chromium
+      bun run test:e2e
+    env:
+      CI: "true"
+    displayName: End-to-end tests (Playwright)
+
+  # Runs even when the e2e stage fails, so the HTML report and failure traces can be opened.
+  - bash: |
+      staging="$(Build.ArtifactStagingDirectory)/e2e"
+      mkdir -p "$staging"
+      if [ -d e2e/playwright-report ]; then cp -R e2e/playwright-report "$staging/playwright-report"; fi
+      if [ -d e2e/test-results ]; then cp -R e2e/test-results "$staging/test-results"; fi
+    condition: always()
+    displayName: Collect Playwright reports and test results
+
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)/e2e
+      artifact: playwright-reports
+    displayName: Publish Playwright reports and test results
