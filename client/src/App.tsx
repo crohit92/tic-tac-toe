@@ -41,5 +41,5 @@ export function App() {
   if (roomCode === null) {
     return <Home onEnterRoom={setRoomCode} />;
   }
-  return <RoomPage />;
+  return <RoomPage onLeft={() => setRoomCode(null)} />;
 }

@@ -1,5 +1,5 @@
 // The room screen (build spec 8.1, 8.2): what it shows for each store state, and that a cell click sends a move.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearRoom, setRoomView } from "../state/roomStore";
 import { makeView } from "../test/roomViewFixture";
@@ -11,6 +11,7 @@ const socketMocks = vi.hoisted(() => ({
   isConnected: vi.fn(),
   getServerOffsetMs: vi.fn(),
   onConnectionChange: vi.fn(),
+  leaveRoom: vi.fn(),
 }));
 
 vi.mock("../lib/socket", () => socketMocks);
@@ -23,6 +24,7 @@ describe("Room screen", () => {
     socketMocks.isConnected.mockReset().mockReturnValue(true);
     socketMocks.getServerOffsetMs.mockReset().mockReturnValue(0);
     socketMocks.onConnectionChange.mockReset().mockReturnValue(() => {});
+    socketMocks.leaveRoom.mockReset().mockResolvedValue({ ok: true });
   });
 
   afterEach(() => {
@@ -94,5 +96,42 @@ describe("Room screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Row 2, column 3, empty" }));
 
     expect(socketMocks.sendMove).toHaveBeenCalledWith(5);
+  });
+
+  it("offers Leave room in the footer while a game is in progress", () => {
+    setRoomView(makeView());
+    render(<RoomPage />);
+
+    expect(screen.getByRole("button", { name: "Leave room" })).toBeTruthy();
+    expect(socketMocks.leaveRoom).not.toHaveBeenCalled();
+  });
+
+  it("sends room:leave only after the player confirms, then returns home", async () => {
+    const onLeft = vi.fn();
+    setRoomView(makeView());
+    render(<RoomPage onLeft={onLeft} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    expect(socketMocks.leaveRoom).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    await act(async () => {});
+
+    expect(socketMocks.leaveRoom).toHaveBeenCalledTimes(1);
+    expect(onLeft).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays on the room and shows an error when the server refuses the leave", async () => {
+    const onLeft = vi.fn();
+    socketMocks.leaveRoom.mockResolvedValue({ ok: false, error: "NOT_IN_ROOM" });
+    setRoomView(makeView());
+    render(<RoomPage onLeft={onLeft} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    await act(async () => {});
+
+    expect(onLeft).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Could not leave the room. Try again.");
   });
 });
