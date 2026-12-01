@@ -119,6 +119,30 @@ describe("Board", () => {
     expect(cell("Row 1, column 2, O").style.background).toBe("rgb(255, 255, 255)");
   });
 
+  it("draws an empty, disabled board in the starting phase (build spec 8.3)", () => {
+    renderBoard({ phase: "starting", cells: null, turn: null, myMark: "X" });
+    expect(screen.getAllByRole("button").every((b) => b.textContent === "")).toBe(true);
+    for (const button of screen.getAllByRole<HTMLButtonElement>("button")) {
+      expect(button.disabled).toBe(true);
+    }
+  });
+
+  it("freezes the marks and disables every cell while paused for a reconnect (build spec 8.3)", () => {
+    const { onMove } = renderBoard({
+      phase: "paused_disconnect",
+      cells: MID_GAME,
+      turn: "X",
+      myMark: "X",
+    });
+    for (const button of screen.getAllByRole<HTMLButtonElement>("button")) {
+      expect(button.disabled).toBe(true);
+    }
+    fireEvent.click(cell("Row 1, column 3, empty"));
+    expect(onMove).not.toHaveBeenCalled();
+    expect(cell("Row 1, column 1, X").textContent).toBe("X");
+    expect(cell("Row 1, column 2, O").textContent).toBe("O");
+  });
+
   it("highlights nothing for a draw", () => {
     const drawn: BoardCells = ["X", "O", "X", "X", "O", "O", "O", "X", "X"];
     renderBoard({ phase: "game_over_countdown", cells: drawn, turn: null, winningLine: null });

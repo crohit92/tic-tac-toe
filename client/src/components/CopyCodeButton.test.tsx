@@ -44,6 +44,33 @@ describe("CopyCodeButton (FR-03, build spec 8.2)", () => {
     );
   });
 
+  it("uses the browser clipboard by default and confirms the copy", async () => {
+    const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    try {
+      render(<CopyCodeButton code="ABCDEF" prominent={false} />);
+      fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+      await act(async () => {});
+
+      expect(clipboard.writeText).toHaveBeenCalledWith("ABCDEF");
+      expect(screen.getByRole("status").textContent).toBe("Copied to clipboard");
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("asks the user to copy by hand when no clipboard API exists", async () => {
+    Reflect.deleteProperty(navigator, "clipboard");
+    render(<CopyCodeButton code="ABCDEF" prominent={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    await act(async () => {});
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "Could not copy. Select the code and copy it by hand.",
+    );
+  });
+
   it("is drawn as the filled, prominent action while waiting for an opponent", () => {
     const { rerender } = render(<CopyCodeButton code="ABCDEF" prominent writeText={vi.fn()} />);
     const prominent = screen.getByRole("button", { name: "Copy code" }).getAttribute("style");
