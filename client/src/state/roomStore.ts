@@ -5,7 +5,8 @@ import { useSyncExternalStore } from "react";
 import type { RoomView } from "../../../shared/src/protocol";
 
 // "room_not_found": a resume returned ROOM_NOT_FOUND, so the page shows "This room is no longer available." (FR-49).
-export type RoomNotice = "room_not_found" | null;
+// "closed_inactive": room:closed with reason inactive, so the app shows the closed screen (FR-51, build spec 8.1).
+export type RoomNotice = "room_not_found" | "closed_inactive" | null;
 
 export interface RoomStoreState {
   readonly view: RoomView | null;

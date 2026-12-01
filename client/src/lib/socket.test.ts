@@ -19,6 +19,7 @@ interface Emitted {
 // Records emits and lets a test answer acknowledgements and fire server events.
 class FakeSocket {
   readonly emitted: Emitted[] = [];
+  connected = false;
   private readonly handlers = new Map<string, Array<(...args: unknown[]) => void>>();
 
   on(event: string, handler: (...args: unknown[]) => void): this {
@@ -287,6 +288,57 @@ describe("lib/socket", () => {
       expect(reasons).toEqual(["inactive"]);
       expect(loadSession(CODE)).toBeNull();
       expect(getRoomStoreState().view).toBeNull();
+    });
+
+    it("shows the closed screen for an inactive close", async () => {
+      const { socket, client } = setup();
+      client.connect();
+      const created = client.createRoom("Ada");
+      socket.reply("room:create", { ok: true, code: CODE, seat: "A", sessionToken: TOKEN });
+      await created;
+
+      socket.fire("room:closed", { reason: "inactive" });
+
+      expect(getRoomStoreState().notice).toBe("closed_inactive");
+    });
+
+    it("does not show the closed screen for an empty close", async () => {
+      const { socket, client } = setup();
+      client.connect();
+      const created = client.createRoom("Ada");
+      socket.reply("room:create", { ok: true, code: CODE, seat: "A", sessionToken: TOKEN });
+      await created;
+
+      socket.fire("room:closed", { reason: "empty" });
+
+      expect(getRoomStoreState().notice).toBeNull();
+      expect(loadSession(CODE)).toBeNull();
+    });
+  });
+
+  describe("activity", () => {
+    it("emits room:activity with an empty payload and no ack while connected", () => {
+      const { socket, client } = setup();
+      client.connect();
+      socket.connected = true;
+
+      client.sendActivity();
+
+      expect(socket.emitted).toHaveLength(1);
+      expect(socket.emitted[0]?.event).toBe("room:activity");
+      expect(socket.emitted[0]?.payload).toEqual({});
+      expect(client.isConnected()).toBe(true);
+    });
+
+    it("sends nothing while disconnected", () => {
+      const { socket, client } = setup();
+      client.connect();
+      socket.connected = false;
+
+      client.sendActivity();
+
+      expect(socket.emitted).toHaveLength(0);
+      expect(client.isConnected()).toBe(false);
     });
   });
 

@@ -79,6 +79,8 @@ This document defines the modules of the app, what each one is responsible for, 
 
 **Recorded change (WI-98):** `client/src/hooks/useCountdown.ts` was added. It derives the seconds left from a server deadline and the server clock offset. `useRoom.ts` was not added: the room page reads `state/roomStore.ts` through its existing hooks.
 
+**Recorded change (WI-101):** `client/src/hooks/useInactivityWarning.ts` was added. It decides when the inactivity warning shows (8.3), from the server deadline and the connection state, and hides it after the player acts. `lib/activity.ts` is the reporter from 8.7. `components/InactivityWarning.tsx` and `components/ClosedScreen.tsx` are presentational. `App.tsx` now shows `RoomPage` (it was a placeholder) and the closed screen on `room:closed` with reason `inactive`.
+
 ### 2.3 Client modules at a glance
 
 - Pages and components are the only modules that render UI.
