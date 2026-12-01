@@ -4,12 +4,14 @@ import { useEffect, useState, type JSX } from "react";
 import { Board } from "../components/Board";
 import { CopyCodeButton } from "../components/CopyCodeButton";
 import { InactivityWarning } from "../components/InactivityWarning";
+import { LeaveRoomFooter } from "../components/LeaveRoomFooter";
 import { PlayerPanel } from "../components/PlayerPanel";
 import { TurnBanner } from "../components/TurnBanner";
 import { startActivityReporting } from "../lib/activity";
 import {
   getServerOffsetMs,
   isConnected,
+  leaveRoom,
   onConnectionChange,
   sendActivity,
   sendMove,
@@ -20,7 +22,12 @@ import { useServerClock } from "../hooks/useServerClock";
 import { formatClock, liveTotalMs } from "../lib/time";
 import { useRoomNotice, useRoomState } from "../state/roomStore";
 
-export function RoomPage(): JSX.Element {
+// onLeft runs after the server accepts room:leave, so the app can return home (build spec 8.1, 8.4).
+export interface RoomPageProps {
+  onLeft?: () => void;
+}
+
+export function RoomPage({ onLeft }: RoomPageProps = {}): JSX.Element {
   const view = useRoomState();
   const notice = useRoomNotice();
   const secondsLeft = useCountdown(view?.nextGameAt ?? null, getServerOffsetMs());
@@ -58,6 +65,13 @@ export function RoomPage(): JSX.Element {
   const myWins = view.scores[view.you.seat].wins;
   const opponentWins = view.opponent ? view.scores[view.opponent.seat].wins : 0;
   const isMyTurn = view.phase === "playing" && view.turn !== null && view.turn === view.you.mark;
+
+  // Resolves true when the server accepted the leave. The socket layer removes the stored session (build spec 8.4).
+  async function handleLeave(): Promise<boolean> {
+    const ack = await leaveRoom();
+    if (ack.ok) onLeft?.();
+    return ack.ok;
+  }
 
   function handleMove(index: number): void {
     // Errors from the server are shown by the error-handling work (build spec 8.6).
@@ -118,6 +132,8 @@ export function RoomPage(): JSX.Element {
         winningLine={view.winningLine}
         onMove={handleMove}
       />
+
+      <LeaveRoomFooter onConfirm={handleLeave} />
     </main>
   );
 }
