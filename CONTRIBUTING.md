@@ -28,6 +28,7 @@ Every script in the root `package.json` must be named here or in `README.md`. `b
 | Script                       | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bun run format`             | Writes Prettier formatting to all files.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `bun run check`              | Runs every static check in CI order: `format:check`, `lint`, `typecheck`, `check:imports`, `check:deps`, `check:package-deps`, `check:secrets`, `check:scripts-docs`. Stops at the first failure. `check:secrets` needs `gitleaks` installed.                                                                                                                                                                                                         |
 | `bun run format:check`       | Fails if any file is not formatted. Does not change files.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `bun run lint`               | Runs ESLint on the whole repository. Warnings count as errors.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `bun run typecheck`          | Runs `tsc --noEmit` in every workspace package.                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -41,21 +42,36 @@ Every script in the root `package.json` must be named here or in `README.md`. `b
 | `bun run build`              | Builds the client to `client/dist` (Vite) and the server to `server/dist` (Bun bundle). Run it before `bun start` (build spec section 11).                                                                                                                                                                                                                                                                                                            |
 | `bun start`                  | Runs the built server, which serves the client and Socket.IO on one port. Needs `bun run build` first; no database, Redis or Docker.                                                                                                                                                                                                                                                                                                                  |
 
-These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `check`, `test`, `dev` and `ci`. Each one is documented here when it is added.
+These scripts are part of the planned target set in [`docs/04-engineering-standards.md`](docs/04-engineering-standards.md) section 9 but are not yet in `package.json`: `test`, `dev` and `ci`. Each one is documented here when it is added.
 
 ## CI
 
-CI runs on Azure Pipelines for the `TicTacToe` project. It runs on every pull request and on every push to `main` (ENG-60, ENG-62). The pipeline is defined in `azure-pipelines.yml` at the repository root. It currently runs the install and the coverage gate, and publishes the coverage reports. The check, build and end-to-end stages are not in the pipeline yet.
+CI runs on Azure Pipelines for the `TicTacToe` project. It runs on every pull request and on every push to `main` (ENG-60, ENG-62). The pipeline is defined in `azure-pipelines.yml` at the repository root. The stages run in this order, and a failure stops the pipeline (ENG-63):
 
-The stages run in this order, and a failure stops the pipeline (ENG-63):
+1. **Install:** `bun install --frozen-lockfile`, with the Bun version from `package.json` (ENG-65). The step installs `gitleaks` too, because `check:secrets` needs it. The download is checked against a pinned SHA-256.
+2. **Check:** `bun run check`, which runs the static checks: format, lint, typecheck, import rules, dependency rules, package dependency rules, secret scanning and script documentation (ENG-04, ENG-40 to ENG-54, ENG-61).
+3. **Test with coverage:** `bun run test:coverage`, the unit, component and integration tests, failing below 80% coverage (ENG-20, ENG-21).
+4. **Build:** `bun run build`, the client and server bundles.
+5. **End-to-end tests:** `bun run test:e2e`, the Playwright suite against a freshly started server. It installs Chromium first.
 
-1. **Install:** `bun install --frozen-lockfile`, with the Bun version from `package.json` (ENG-65).
-2. **Check:** the static checks: format, lint, typecheck, import rules, dependency rules, package dependency rules, secret scanning and script documentation (ENG-04, ENG-40 to ENG-54, ENG-61).
-3. **Test with coverage:** unit, component and integration tests, failing below 80% coverage (ENG-20, ENG-21).
-4. **Build:** the client and server bundles.
-5. **End-to-end tests:** the Playwright suite against a freshly started server.
+The pipeline runs on pull requests into `main` and on pushes to `main` (ENG-62).
 
-Test results, coverage reports and Playwright reports are published as pipeline artifacts (ENG-66). Branch protection requires this pipeline to pass before merge (ENG-64). Secrets for CI, if any, go in Azure DevOps variable groups marked secret, never in the YAML (ENG-67).
+Published artifacts (ENG-66):
+
+- `coverage-reports`: the coverage reports for `shared` and `server`, and for `client`. Published even when the coverage gate fails.
+- `playwright-reports`: the Playwright HTML report and the `test-results` folder with traces and screenshots for failures. Published even when the e2e stage fails.
+
+### Branch policy
+
+Branch protection requires this pipeline to pass before a pull request merges (ENG-64). It is configured in Azure DevOps, not in the repository:
+
+1. Open **Repos > Branches** in the `TicTacToe` project, then choose **...** on `main` and **Branch policies**.
+2. Under **Build validation**, add a policy that uses the `azure-pipelines.yml` pipeline, with the trigger set to **Automatic** and the policy set to **Required**.
+3. Optionally set **Require a minimum number of reviewers** and any other policies the team uses.
+
+With this policy in place, a pull request cannot complete while the pipeline is failing or has not run.
+
+Secrets for CI, if any, go in Azure DevOps variable groups marked secret, never in the YAML (ENG-67).
 
 ## Adding an ADR
 
