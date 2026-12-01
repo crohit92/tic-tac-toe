@@ -80,6 +80,13 @@ describe("Room screen", () => {
     expect(screen.getByLabelText("Board")).toBeTruthy();
   });
 
+  it("offers a Copy code button in the header, prominent while waiting for an opponent", () => {
+    setRoomView(makeView({ phase: "waiting_for_opponent", opponent: null }));
+    render(<RoomPage />);
+
+    expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
+  });
+
   it("sends a move for the cell that was clicked", () => {
     setRoomView(makeView());
     render(<RoomPage />);
