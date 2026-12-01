@@ -37,7 +37,14 @@ bun run check:deps     # module boundary and cycle rules
 bun run check:scripts-docs  # every root script is named in this file or CONTRIBUTING.md
 ```
 
-The unit, component and end-to-end test commands are planned (see [`CONTRIBUTING.md`](CONTRIBUTING.md#scripts)).
+End-to-end tests run the built app in two browser contexts (one per player):
+
+```sh
+bunx playwright install chromium   # once per machine
+bun run test:e2e                   # builds, then runs the Playwright suite in e2e/
+```
+
+The unit and component test commands are planned (see [`CONTRIBUTING.md`](CONTRIBUTING.md#scripts)).
 
 ## Deploy
 

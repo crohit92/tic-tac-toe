@@ -1,3 +1,4 @@
 [test]
 # Component tests use Vitest (client/vitest.config.ts), so bun test skips them.
-pathIgnorePatterns = ["client/src/**/*.test.tsx"]
+# End-to-end specs use Playwright Test (e2e/playwright.config.ts), so bun test skips them too.
+pathIgnorePatterns = ["client/src/**/*.test.tsx", "e2e/**"]
