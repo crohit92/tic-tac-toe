@@ -1,0 +1,48 @@
+# Azure Pipelines definition for the TicTacToe repository (ENG-60). It runs on pull requests and on pushes to main (ENG-62).
+# This pipeline currently runs the install and the coverage gate (ENG-63 stages 1 and 3), and publishes the coverage
+# reports as artifacts (ENG-66). The check, build and end-to-end stages are added later.
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  # Matches the packageManager field in package.json (ENG-65).
+  bunVersion: "1.4.5"
+
+steps:
+  - bash: |
+      curl -fsSL https://bun.sh/install | bash -s "bun-v$(bunVersion)"
+      echo "##vso[task.prependpath]$HOME/.bun/bin"
+    displayName: Install Bun $(bunVersion)
+
+  - bash: bun install --frozen-lockfile
+    displayName: Install dependencies (frozen lockfile)
+
+  # Fails below 80% coverage. The threshold lives in bunfig.toml and client/vitest.config.ts, not here (ENG-21).
+  - bash: bun run test:coverage
+    displayName: Test with coverage (fails below 80%)
+
+  # Runs even when the gate fails, so the numbers that caused the failure can be read.
+  - bash: |
+      staging="$(Build.ArtifactStagingDirectory)/coverage"
+      mkdir -p "$staging"
+      if [ -d coverage ]; then cp -R coverage "$staging/shared-and-server"; fi
+      if [ -d client/coverage ]; then cp -R client/coverage "$staging/client"; fi
+    condition: always()
+    displayName: Collect coverage reports
+
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)/coverage
+      artifact: coverage-reports
+    displayName: Publish coverage reports

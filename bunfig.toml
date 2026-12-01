@@ -1,4 +1,14 @@
 [test]
-# Component tests use Vitest (client/vitest.config.ts), so bun test skips them.
+# The client tests run under Vitest (client/vitest.config.ts), which has its own coverage gate.
 # End-to-end specs use Playwright Test (e2e/playwright.config.ts), so bun test skips them too.
-pathIgnorePatterns = ["client/src/**/*.test.tsx", "e2e/**"]
+pathIgnorePatterns = ["client/**", "e2e/**"]
+
+# Coverage for shared/ and server/ (ADR 0011 section 11.3, ENG-20 to ENG-22). Enabled by
+# `bun test --coverage`, which the root `test:coverage` script runs; plain `bun test` does not measure.
+# Bun enforces lines, functions and statements. It cannot measure branches (no branch data in its
+# coverage output), so branch coverage for these packages is not gated here.
+coverageReporter = ["text", "lcov"]
+coverageDir = "coverage"
+coverageThreshold = { lines = 0.8, functions = 0.8, statements = 0.8 }
+# Only product code is measured: test files, test helpers, tooling under scripts/ and the e2e suite are excluded.
+coveragePathIgnorePatterns = ["client/**", "e2e/**", "scripts/**", "**/test/**", "**/*.test.ts", "**/*.test.tsx"]

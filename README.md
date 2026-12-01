@@ -44,7 +44,13 @@ bunx playwright install chromium   # once per machine
 bun run test:e2e                   # builds, then runs the Playwright suite in e2e/
 ```
 
-The unit and component test commands are planned (see [`CONTRIBUTING.md`](CONTRIBUTING.md#scripts)).
+Unit, integration and component tests run with the coverage gate, which fails below 80%. For `shared` and `server` it covers lines, functions and statements (Bun cannot measure branches); for `client` it covers all four:
+
+```sh
+bun run test:coverage   # shared and server (bun test), then client (Vitest); reports go to coverage/
+```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md#scripts) for what each script does.
 
 ## Deploy
 

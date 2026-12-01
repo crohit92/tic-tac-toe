@@ -22,3 +22,13 @@ export function memoryStorage(): Storage {
     },
   };
 }
+
+// Replaces globalThis.localStorage with a fresh in-memory store. jsdom defines localStorage as a getter
+// only, so a plain assignment is not allowed there.
+export function installMemoryStorage(): void {
+  Object.defineProperty(globalThis, "localStorage", {
+    value: memoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+}
