@@ -1,0 +1,3 @@
+[test]
+# Component tests use Vitest (client/vitest.config.ts), so bun test skips them.
+pathIgnorePatterns = ["client/src/**/*.test.tsx"]

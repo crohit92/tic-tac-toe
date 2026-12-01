@@ -77,6 +77,8 @@ This document defines the modules of the app, what each one is responsible for, 
 
 **Proposed addition (client):** a `client/src/hooks/` folder with `useRoom.ts` (subscribes to client state) and `useCountdown.ts` (derives the countdown from `nextGameAt` and the server offset). The build spec does not list it; the build agent may add it if the pages get large, and must record the change.
 
+**Recorded change (WI-98):** `client/src/hooks/useCountdown.ts` was added. It derives the seconds left from a server deadline and the server clock offset. `useRoom.ts` was not added: the room page reads `state/roomStore.ts` through its existing hooks.
+
 ### 2.3 Client modules at a glance
 
 - Pages and components are the only modules that render UI.
