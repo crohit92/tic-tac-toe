@@ -1,4 +1,4 @@
-// Client entry point: mounts the app into #root. The HTML page and bundler are set up in a later work item.
+// Client entry point: mounts the app into #root. index.html loads this file and Vite bundles it.
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 

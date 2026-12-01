@@ -37,7 +37,16 @@ try {
   process.exit(1);
 }
 const port = config.port;
-const realtime = createRealtime({ clientOrigin: config.clientOrigin });
+
+// The built client, two levels below the repository root in both development and production
+// (server/src and server/dist). The server serves it, so a missing build stops startup here.
+const CLIENT_DIST = `${import.meta.dir}/../../client/dist`;
+if (!(await Bun.file(`${CLIENT_DIST}/index.html`).exists())) {
+  console.error("The client is not built. Run `bun run build` first.");
+  process.exit(1);
+}
+
+const realtime = createRealtime({ clientOrigin: config.clientOrigin, clientDist: CLIENT_DIST });
 
 // The events are built before the service that publishes them, so they read `service` lazily.
 const events = createRoomEvents(realtime.io, () => service);
@@ -73,4 +82,4 @@ Bun.serve({
   websocket: { ...realtime.websocket },
 });
 
-console.log(`Socket.IO server running on Bun at http://localhost:${port}`);
+console.log(`Tic-Tac-Toe running at http://localhost:${port}`);
