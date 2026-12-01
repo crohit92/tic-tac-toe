@@ -12,7 +12,9 @@ const REPO_ROOT = new URL("..", import.meta.url).pathname;
 // limit so AC-16 is checked in seconds, not 30 minutes (ENG-35).
 const MAIN_PORT = 3101;
 const INACTIVITY_PORT = 3102;
-const INACTIVITY_LIMIT_MS = 5_000;
+// Longer than the client's 15-second activity throttle (client/src/lib/activity.ts), so a player who
+// keeps using the page is never timed out between two activity reports.
+const INACTIVITY_LIMIT_MS = 20_000;
 
 function serverEnv(port: number, roomInactivityMs: number, sweepIntervalMs: number) {
   // Every variable the server reads is set here, so an inherited shell value cannot change a run.

@@ -76,7 +76,9 @@ function startedRoom(h: Harness): string {
   if (!created.ok) throw new Error(`setup failed: ${created.error}`);
   const joined = h.service.joinRoom({ code: created.code, name: "Bo", socketId: "sockB" });
   if (!joined.ok) throw new Error(`setup failed: ${joined.error}`);
-  // Skip the start delay: the countdown and restart rules are what these tests check.
+  // Skip the start delay: the countdown and restart rules are what these tests check. The join
+  // scheduled the start job, so it is dropped here and never runs.
+  h.scheduled.length = 0;
   const room = h.store.getRoom(created.code);
   if (room === undefined) throw new Error("setup failed: no room");
   room.phase = "playing";
