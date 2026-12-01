@@ -6,6 +6,7 @@
 // - This file never imports the room store. It reaches rooms only through the room service.
 // - An invalid payload returns INVALID_PAYLOAD and calls no service method.
 // - room:state is built per viewer with service.viewFor, so no session token is ever sent.
+// - An unexpected exception is logged without names or tokens and answered with INTERNAL_ERROR (9).
 import type { Server, Socket } from "socket.io";
 import {
   CLIENT_EVENT,
@@ -18,6 +19,7 @@ import {
   type Seat,
 } from "../../../shared/src/protocol";
 import type { RoomEvents, RoomService } from "../room/roomService";
+import { logUnexpectedFailure } from "../util/log";
 import type { RateLimiter } from "./rateLimit";
 
 export interface HandlerDeps {
@@ -34,6 +36,7 @@ interface SocketData {
 
 const INVALID_PAYLOAD = { ok: false, error: "INVALID_PAYLOAD" } as const;
 const RATE_LIMITED = { ok: false, error: "RATE_LIMITED" } as const;
+const INTERNAL_ERROR = { ok: false, error: "INTERNAL_ERROR" } as const;
 
 function dataOf(socket: Socket): SocketData {
   return socket.data as SocketData;
@@ -42,6 +45,17 @@ function dataOf(socket: Socket): SocketData {
 // Sends the acknowledgement if the client asked for one. Every command calls this exactly once.
 function acknowledge(ack: unknown, response: object): void {
   if (typeof ack === "function") (ack as (reply: object) => void)(response);
+}
+
+// Runs one command. An unexpected exception is logged (event name and error class only) and answered
+// with INTERNAL_ERROR, so the client never waits for an acknowledgement that will not come.
+function guard(event: string, ack: unknown, run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    logUnexpectedFailure(event, error);
+    acknowledge(ack, INTERNAL_ERROR);
+  }
 }
 
 function sendView(socket: Socket, service: RoomService, code: string, seat: Seat): void {
@@ -116,73 +130,88 @@ export function registerHandlers(io: Server, deps: HandlerDeps): void {
   const { service, limiter } = deps;
 
   io.on("connection", (socket) => {
-    socket.on(CLIENT_EVENT.ROOM_CREATE, (payload: unknown, ack: unknown) => {
-      const input = CreateRoomPayloadSchema.safeParse(payload);
-      if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
+    socket.on(CLIENT_EVENT.ROOM_CREATE, (payload: unknown, ack: unknown) =>
+      guard(CLIENT_EVENT.ROOM_CREATE, ack, () => {
+        const input = CreateRoomPayloadSchema.safeParse(payload);
+        if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
 
-      const result = service.createRoom({ name: input.data.name, socketId: socket.id });
-      if (result.ok) attach(socket, service, result.code, result.seat);
-      acknowledge(ack, result);
-    });
+        const result = service.createRoom({ name: input.data.name, socketId: socket.id });
+        if (result.ok) attach(socket, service, result.code, result.seat);
+        acknowledge(ack, result);
+      }),
+    );
 
-    socket.on(CLIENT_EVENT.ROOM_JOIN, (payload: unknown, ack: unknown) => {
-      const input = JoinRoomPayloadSchema.safeParse(payload);
-      if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
-      if (!limiter.allow(socket.id, "join")) return acknowledge(ack, RATE_LIMITED);
+    socket.on(CLIENT_EVENT.ROOM_JOIN, (payload: unknown, ack: unknown) =>
+      guard(CLIENT_EVENT.ROOM_JOIN, ack, () => {
+        const input = JoinRoomPayloadSchema.safeParse(payload);
+        if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
+        if (!limiter.allow(socket.id, "join")) return acknowledge(ack, RATE_LIMITED);
 
-      const result = service.joinRoom({
-        code: input.data.code,
-        name: input.data.name,
-        socketId: socket.id,
-      });
-      if (result.ok) attach(socket, service, result.code, result.seat);
-      acknowledge(ack, result);
-    });
+        const result = service.joinRoom({
+          code: input.data.code,
+          name: input.data.name,
+          socketId: socket.id,
+        });
+        if (result.ok) attach(socket, service, result.code, result.seat);
+        acknowledge(ack, result);
+      }),
+    );
 
-    socket.on(CLIENT_EVENT.ROOM_RESUME, (payload: unknown, ack: unknown) => {
-      const input = ResumeRoomPayloadSchema.safeParse(payload);
-      if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
-      // room:join and room:resume share one budget per socket (6.2).
-      if (!limiter.allow(socket.id, "join")) return acknowledge(ack, RATE_LIMITED);
+    socket.on(CLIENT_EVENT.ROOM_RESUME, (payload: unknown, ack: unknown) =>
+      guard(CLIENT_EVENT.ROOM_RESUME, ack, () => {
+        const input = ResumeRoomPayloadSchema.safeParse(payload);
+        if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
+        // room:join and room:resume share one budget per socket (6.2).
+        if (!limiter.allow(socket.id, "join")) return acknowledge(ack, RATE_LIMITED);
 
-      const result = service.resumeRoom({
-        code: input.data.code,
-        sessionToken: input.data.sessionToken,
-        socketId: socket.id,
-      });
-      if (result.ok) attach(socket, service, result.code, result.seat);
-      acknowledge(ack, result);
-    });
+        const result = service.resumeRoom({
+          code: input.data.code,
+          sessionToken: input.data.sessionToken,
+          socketId: socket.id,
+        });
+        if (result.ok) attach(socket, service, result.code, result.seat);
+        acknowledge(ack, result);
+      }),
+    );
 
-    socket.on(CLIENT_EVENT.GAME_MOVE, (payload: unknown, ack: unknown) => {
-      const input = MovePayloadSchema.safeParse(payload);
-      if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
-      if (!limiter.allow(socket.id, "move")) return acknowledge(ack, RATE_LIMITED);
+    socket.on(CLIENT_EVENT.GAME_MOVE, (payload: unknown, ack: unknown) =>
+      guard(CLIENT_EVENT.GAME_MOVE, ack, () => {
+        const input = MovePayloadSchema.safeParse(payload);
+        if (!input.success) return acknowledge(ack, INVALID_PAYLOAD);
+        if (!limiter.allow(socket.id, "move")) return acknowledge(ack, RATE_LIMITED);
 
-      const result = service.applyMove({ socketId: socket.id, index: input.data.index });
-      acknowledge(ack, result);
-    });
+        const result = service.applyMove({ socketId: socket.id, index: input.data.index });
+        acknowledge(ack, result);
+      }),
+    );
 
-    socket.on(CLIENT_EVENT.ROOM_LEAVE, (payload: unknown, ack: unknown) => {
-      if (!EmptyPayloadSchema.safeParse(payload).success) return acknowledge(ack, INVALID_PAYLOAD);
+    socket.on(CLIENT_EVENT.ROOM_LEAVE, (payload: unknown, ack: unknown) =>
+      guard(CLIENT_EVENT.ROOM_LEAVE, ack, () => {
+        if (!EmptyPayloadSchema.safeParse(payload).success)
+          return acknowledge(ack, INVALID_PAYLOAD);
 
-      const result = service.leaveRoom({ socketId: socket.id });
-      if (result.ok) detach(socket);
-      acknowledge(ack, result);
-    });
+        const result = service.leaveRoom({ socketId: socket.id });
+        if (result.ok) detach(socket);
+        acknowledge(ack, result);
+      }),
+    );
 
     // room:activity has no acknowledgement (6.2). Invalid or rate-limited calls are dropped silently.
-    socket.on(CLIENT_EVENT.ROOM_ACTIVITY, (payload: unknown) => {
-      if (!EmptyPayloadSchema.safeParse(payload).success) return;
-      if (!limiter.allow(socket.id, "activity")) return;
-      service.recordActivity({ socketId: socket.id });
-    });
+    socket.on(CLIENT_EVENT.ROOM_ACTIVITY, (payload: unknown) =>
+      guard(CLIENT_EVENT.ROOM_ACTIVITY, undefined, () => {
+        if (!EmptyPayloadSchema.safeParse(payload).success) return;
+        if (!limiter.allow(socket.id, "activity")) return;
+        service.recordActivity({ socketId: socket.id });
+      }),
+    );
 
     // Runs after Socket.IO has removed the socket from its rooms (7.4). The service then keeps the
     // seat's record and starts the pause, if needed.
-    socket.on("disconnect", () => {
-      limiter.forget(socket.id);
-      service.handleDisconnect({ socketId: socket.id });
-    });
+    socket.on("disconnect", () =>
+      guard("disconnect", undefined, () => {
+        limiter.forget(socket.id);
+        service.handleDisconnect({ socketId: socket.id });
+      }),
+    );
   });
 }

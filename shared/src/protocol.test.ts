@@ -238,6 +238,7 @@ describe("error codes", () => {
       "GAME_NOT_ACTIVE",
       "INVALID_CODE_FORMAT",
       "INVALID_NAME",
+      "INTERNAL_ERROR",
       "INVALID_PAYLOAD",
       "NOT_IN_ROOM",
       "NOT_YOUR_TURN",

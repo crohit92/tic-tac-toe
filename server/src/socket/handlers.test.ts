@@ -2,7 +2,7 @@
 // its sockets and the room service are fakes, so each test checks one routing decision: which
 // service call is made, what is acknowledged, and which sockets join or leave a room. The wire
 // behaviour is covered by server/test/integration/gateway.test.ts.
-import { describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { Server } from "socket.io";
 import { CLIENT_EVENT, SERVER_EVENT, type RoomView } from "../../../shared/src/protocol";
 import type { RoomEvents, RoomService } from "../room/roomService";
@@ -477,5 +477,69 @@ describe("acknowledgements", () => {
 
     expect(() => socket.receive(CLIENT_EVENT.GAME_MOVE, { index: 4 })).not.toThrow();
     expect(service.applyMove).toHaveBeenCalledWith({ socketId: "s8", index: 4 });
+  });
+});
+
+describe("unexpected failures (build spec 9)", () => {
+  // The secret words are in the message the service throws. They must never reach the log.
+  const SECRET_NAME = "Ada Lovelace SECRET-NAME";
+  const SECRET_TOKEN = "TOKEN-SECRET-9f1e7c";
+
+  // Every console.error line written during a test, one entry per call.
+  let logged: string[] = [];
+
+  beforeEach(() => {
+    logged = [];
+    spyOn(console, "error").mockImplementation((line: unknown) => {
+      logged.push(String(line));
+    });
+  });
+
+  afterEach(() => {
+    mock.restore();
+  });
+
+  test("a service failure is acknowledged with INTERNAL_ERROR and the socket is not attached", () => {
+    const { server, service } = harness();
+    service.createRoom.mockImplementation(() => {
+      throw new Error(`${SECRET_NAME} ${SECRET_TOKEN}`);
+    });
+    const socket = server.connect("s1");
+
+    const { replies } = ackedBy(socket, CLIENT_EVENT.ROOM_CREATE, { name: "Ada" });
+
+    expect(replies).toEqual([{ ok: false, error: "INTERNAL_ERROR" }]);
+    expect(socket.joined.size).toBe(0);
+  });
+
+  test("the log names the event and the error class only, never the message", () => {
+    const { server, service } = harness();
+    service.applyMove.mockImplementation(() => {
+      throw new Error(`${SECRET_NAME} ${SECRET_TOKEN}`);
+    });
+    const socket = server.connect("s1");
+
+    ackedBy(socket, CLIENT_EVENT.GAME_MOVE, { index: 0 });
+
+    expect(logged).toEqual([
+      `Unexpected failure while handling ${CLIENT_EVENT.GAME_MOVE} (Error).`,
+    ]);
+    expect(logged.join("\n")).not.toContain(SECRET_NAME);
+    expect(logged.join("\n")).not.toContain(SECRET_TOKEN);
+  });
+
+  test("a throwing room:activity or disconnect does not escape the socket handler", () => {
+    const { server, service } = harness();
+    service.recordActivity.mockImplementation(() => {
+      throw new Error(SECRET_TOKEN);
+    });
+    service.handleDisconnect.mockImplementation(() => {
+      throw new Error(SECRET_TOKEN);
+    });
+    const socket = server.connect("s1");
+
+    expect(() => socket.receive(CLIENT_EVENT.ROOM_ACTIVITY, {})).not.toThrow();
+    expect(() => socket.receive("disconnect")).not.toThrow();
+    expect(logged).toHaveLength(2);
   });
 });
