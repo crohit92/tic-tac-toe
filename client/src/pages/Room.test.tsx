@@ -41,6 +41,35 @@ describe("Room screen", () => {
     expect(screen.getByRole("status").textContent).toBe("This room is no longer available.");
   });
 
+  it("shows the total and each player's time, advanced by the running clock since the server sample", () => {
+    vi.useFakeTimers();
+    try {
+      // Server sample at 1 000 000 with Radha's clock running at 5 s; the local clock is 3 s later.
+      vi.setSystemTime(new Date(1_003_000));
+      setRoomView(
+        makeView({
+          timers: {
+            A: { totalMs: 5_000, running: true },
+            B: { totalMs: 61_000, running: false },
+            combinedMs: 66_000,
+            serverNow: 1_000_000,
+          },
+        }),
+      );
+      render(<RoomPage />);
+
+      expect(screen.getByText("Total time: 01:09")).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Radha panel" }).textContent).toContain(
+        "Time: 00:08",
+      );
+      expect(screen.getByRole("region", { name: "Sam panel" }).textContent).toContain(
+        "Time: 01:01",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the room code, both players and the board once the view arrives", () => {
     setRoomView(makeView());
     render(<RoomPage />);

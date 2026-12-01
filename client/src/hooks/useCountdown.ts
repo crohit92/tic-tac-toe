@@ -7,7 +7,7 @@ export function secondsUntil(deadlineMs: number, serverNowMs: number): number {
 }
 
 // The current time in whole seconds. The snapshot only changes once a second, so React re-renders at most once a second.
-function currentSecond(): number {
+export function currentSecond(): number {
   return Math.floor(Date.now() / 1000);
 }
 
