@@ -23,6 +23,7 @@ export function messageForError(error: ErrorCode): string {
       return MESSAGES.nameMissing;
     case "RATE_LIMITED":
       return MESSAGES.joinRateLimited;
+    case "INTERNAL_ERROR":
     default:
       return MESSAGES.serverUnavailable;
   }

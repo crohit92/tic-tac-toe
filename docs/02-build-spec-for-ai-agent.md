@@ -206,6 +206,7 @@ Rules:
 - `room:activity` is accepted at most once every 10 seconds per socket. Extra calls are ignored without an error. It is sent by the client only in response to real user input (section 8.7).
 - A socket is associated with one room and seat after `room:create`, `room:join`, or `room:resume`. Store the association in `socket.data`.
 - `game:move` is rejected with `OPPONENT_AWAY` when `phase === "paused_disconnect"` (FR-30).
+- Any unexpected server failure is acknowledged with `INTERNAL_ERROR`, which every error ack may carry. The client shows the server-unavailable text from section 9 of the requirements. The server logs only the event name and the error's class, never a display name or session token (section 9 below).
 
 ### 6.3 Server to client events
 

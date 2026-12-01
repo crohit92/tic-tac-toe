@@ -124,6 +124,7 @@ export const ERROR_CODES = [
   "CELL_TAKEN",
   "GAME_NOT_ACTIVE",
   "OPPONENT_AWAY",
+  "INTERNAL_ERROR", // any unexpected server failure; the client shows the server-unavailable text (req. 9)
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -186,10 +187,11 @@ export const EmptyPayloadSchema = z.strictObject({});
 // The error list per event is exactly the spec's list, plus INVALID_PAYLOAD (6.1).
 // ---------------------------------------------------------------------------
 
+// Every error ack may also carry INTERNAL_ERROR, which the server sends for any unexpected failure.
 function errorAckSchema(codes: readonly ErrorCode[]) {
   return z.strictObject({
     ok: z.literal(false),
-    error: z.enum(codes as [ErrorCode, ...ErrorCode[]]),
+    error: z.enum(codes.concat("INTERNAL_ERROR") as [ErrorCode, ...ErrorCode[]]),
   });
 }
 
