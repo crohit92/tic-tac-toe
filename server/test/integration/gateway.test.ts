@@ -2,6 +2,13 @@
 // A real Bun server runs the Socket.IO gateway, the room service and the rate limiter. Real
 // socket.io-client connections drive every command. The clock and the random source are injected,
 // so the tests are deterministic (ENG-13). Each test starts its own server (ENG-15).
+//
+// No test waits for real time (work item 104). Ordering comes from the protocol instead:
+// - Socket.IO delivers one socket's packets in order. After a command's ack arrives, every event
+//   the server sent before that ack has been received, so `flush` (an invalid command, answered
+//   at once) is a deterministic barrier.
+// - Events that have no ack (a disconnect) are awaited with `waitFor`, which re-checks on every
+//   event the client receives. Its only timer is a failure guard that fires when a test is broken.
 import { afterEach, describe, expect, test } from "bun:test";
 import { io as connectClient, type Socket } from "socket.io-client";
 import type { RoomView } from "../../../shared/src/protocol";
@@ -9,11 +16,12 @@ import { createRealtime } from "../../src/realtime";
 import { createRoomEvents, registerHandlers } from "../../src/socket/handlers";
 import { createRateLimiter } from "../../src/socket/rateLimit";
 import { createRoomService, type RoomService } from "../../src/room/roomService";
-import { createRoomStore } from "../../src/room/roomStore";
+import { createRoomStore, type RoomStore } from "../../src/room/roomStore";
 
 interface Gateway {
   url: string;
   service: RoomService;
+  store: RoomStore;
   // Every service method the gateway called, in order (viewFor is recorded too).
   calls: string[];
   setNow(time: number): void;
@@ -29,6 +37,8 @@ interface Logged {
 interface Watched {
   socket: Socket;
   log: Logged[];
+  // Re-checks a pending waitFor each time the client receives an event.
+  waiters: (() => void)[];
 }
 
 interface Ack {
@@ -40,6 +50,8 @@ interface Ack {
 }
 
 const INACTIVITY_MS = 1_800_000;
+const START = 1_000_000;
+const FAILURE_GUARD_MS = 2_000;
 
 const servers: Gateway[] = [];
 const sockets: Socket[] = [];
@@ -51,15 +63,17 @@ afterEach(async () => {
 
 // Starts a gateway. `joinLimit` sets the room:join budget (6.2 uses 10 per minute).
 function startGateway(joinLimit = 10): Gateway {
-  let now = 1_000_000;
+  let now = START;
   let draws = 0;
   let tokens = 0;
   const calls: string[] = [];
 
   const realtime = createRealtime({ clientOrigin: "http://localhost:5173" });
   const events = createRoomEvents(realtime.io, () => service);
+  const store = createRoomStore();
+  // Timers are never run here: the tests drive every step themselves.
   const service: RoomService = createRoomService({
-    store: createRoomStore(),
+    store,
     now: () => now,
     randomInt: (max) => {
       draws += 1;
@@ -103,6 +117,7 @@ function startGateway(joinLimit = 10): Gateway {
   const gateway: Gateway = {
     url: `http://localhost:${server.port}`,
     service,
+    store,
     calls,
     setNow: (time) => {
       now = time;
@@ -120,41 +135,55 @@ async function connect(gateway: Gateway): Promise<Watched> {
     forceNew: true,
   });
   sockets.push(socket);
-  const log: Logged[] = [];
+  const watched: Watched = { socket, log: [], waiters: [] };
   socket.onAny((event: string, payload: unknown) => {
-    log.push({ event, payload });
+    watched.log.push({ event, payload });
+    for (const waiter of watched.waiters.splice(0)) waiter();
   });
   await new Promise<void>((resolve, reject) => {
     socket.once("connect", () => resolve());
     socket.once("connect_error", reject);
   });
-  return { socket, log };
+  return watched;
 }
 
 // Sends one command and returns its acknowledgement.
 async function command(watched: Watched, event: string, payload: unknown): Promise<Ack> {
-  return (await watched.socket.timeout(2_000).emitWithAck(event, payload)) as Ack;
+  return (await watched.socket.timeout(FAILURE_GUARD_MS).emitWithAck(event, payload)) as Ack;
 }
 
-// Sends one command with a raw callback, waits, and returns every reply the server sent.
+// Sends one command with a raw callback and returns every reply the server sent to it.
 async function repliesTo(watched: Watched, event: string, payload: unknown): Promise<unknown[]> {
   const replies: unknown[] = [];
   watched.socket.emit(event, payload, (reply: unknown) => replies.push(reply));
-  await sleep(150);
+  await flush(watched);
   return replies;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+// Waits until the server has handled everything sent so far on this socket. An invalid game:move
+// is answered at once and calls no service method, so it is a pure round trip.
+async function flush(watched: Watched): Promise<void> {
+  await command(watched, "game:move", {});
 }
 
-// Polls until the check passes. Fails after two seconds.
-async function until(check: () => boolean, label: string): Promise<void> {
-  const deadline = Date.now() + 2_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-    await sleep(10);
-  }
+// Resolves when check() is true. It is re-run after each event the client receives, so the
+// wait ends as soon as the state changes, not after a fixed delay.
+function waitFor(watched: Watched, check: () => boolean, label: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const guard = setTimeout(
+      () => reject(new Error(`timed out waiting for ${label}`)),
+      FAILURE_GUARD_MS,
+    );
+    const attempt = (): void => {
+      if (!check()) {
+        watched.waiters.push(attempt);
+        return;
+      }
+      clearTimeout(guard);
+      resolve();
+    };
+    attempt();
+  });
 }
 
 function eventsNamed(watched: Watched, event: string): unknown[] {
@@ -165,7 +194,8 @@ function latestView(watched: Watched): RoomView | undefined {
   return eventsNamed(watched, "room:state").at(-1) as RoomView | undefined;
 }
 
-// Two players in one room: A creates it, B joins with the code.
+// Two players in one room: A creates it, B joins with the code. Both have received the state
+// that the two joins produced.
 async function twoPlayers(gateway: Gateway) {
   const a = await connect(gateway);
   const created = await command(a, "room:create", { name: "Ada" });
@@ -175,12 +205,34 @@ async function twoPlayers(gateway: Gateway) {
   const joined = await command(b, "room:join", { code: created.code, name: "Grace" });
   if (!joined.ok || !joined.sessionToken) throw new Error("join failed");
 
+  await flush(a);
+  await flush(b);
   return {
     a,
     b,
     code: created.code,
     tokenA: created.sessionToken,
     tokenB: joined.sessionToken,
+  };
+}
+
+// Two players in a game in progress. Game 1 is not started by the service yet (see the todo in
+// the game:move block), so the stored room is put into `playing` directly. The store returns
+// copies, so the change is saved back. The mover is the seat whose mark is the turn.
+async function playingGame(gateway: Gateway) {
+  const players = await twoPlayers(gateway);
+  const room = gateway.store.getRoom(players.code);
+  if (room === undefined) throw new Error("room missing");
+  room.phase = "playing";
+  gateway.store.saveRoom(room);
+
+  const viewA = gateway.service.viewFor(players.code, "A") as RoomView;
+  const moverIsA = viewA.you.mark === viewA.turn;
+  return {
+    ...players,
+    mover: moverIsA ? players.a : players.b,
+    other: moverIsA ? players.b : players.a,
+    moverMark: viewA.turn,
   };
 }
 
@@ -240,12 +292,37 @@ describe("one acknowledgement per command (6.2)", () => {
   });
 });
 
+describe("room:create, room:join and room:resume (6.2)", () => {
+  test("room:join with a full room is refused with ROOM_FULL and leaves the third socket outside", async () => {
+    const gateway = startGateway();
+    const { code } = await twoPlayers(gateway);
+
+    const third = await connect(gateway);
+    expect(await command(third, "room:join", { code, name: "Linus" })).toEqual({
+      ok: false,
+      error: "ROOM_FULL",
+    });
+    expect(latestView(third)).toBeUndefined();
+  });
+
+  test("room:resume with a token that matches no session is refused with SESSION_INVALID", async () => {
+    const gateway = startGateway();
+    const { a, code } = await twoPlayers(gateway);
+    a.socket.disconnect();
+
+    const back = await connect(gateway);
+    expect(await command(back, "room:resume", { code, sessionToken: "x".repeat(43) })).toEqual({
+      ok: false,
+      error: "SESSION_INVALID",
+    });
+  });
+});
+
 describe("room:state per viewer (ADR 0005)", () => {
   test("each connection gets its own view, and no token appears in any payload", async () => {
     const gateway = startGateway();
     const { a, b, tokenA, tokenB } = await twoPlayers(gateway);
 
-    await until(() => latestView(b) !== undefined, "room:state for B");
     const viewA = latestView(a) as RoomView;
     const viewB = latestView(b) as RoomView;
 
@@ -264,11 +341,10 @@ describe("room:state per viewer (ADR 0005)", () => {
 
   test("a move gets its rule error as the ack, and both screens show the same phase", async () => {
     // Game 1 sits in `starting` after the second join. The service does not yet move it to
-    // `playing` after START_DELAY_MS (build spec 7.2 step 5, a gap outside this work item), so the
-    // gateway's answer here is GAME_NOT_ACTIVE. The move itself is covered by the service tests.
+    // `playing` after START_DELAY_MS (see the todo in the game:move block), so the gateway's answer
+    // here is GAME_NOT_ACTIVE. The move itself is covered by the service tests.
     const gateway = startGateway();
     const { a, b } = await twoPlayers(gateway);
-    await until(() => latestView(b) !== undefined, "room:state for B");
 
     const view = latestView(a) as RoomView;
     const mover = view.you.mark === view.turn ? a : b;
@@ -278,10 +354,115 @@ describe("room:state per viewer (ADR 0005)", () => {
       ok: false,
       error: "GAME_NOT_ACTIVE",
     });
-    await until(() => latestView(other) !== undefined, "room:state for the other seat");
+    await flush(other);
     const otherView = latestView(other) as RoomView;
     expect(otherView.phase).toBe((latestView(mover) as RoomView).phase);
     expect(otherView.board?.[4]).toBeNull();
+  });
+});
+
+describe("game:move over the wire (6.2)", () => {
+  test("a legal move is acknowledged and both screens show it", async () => {
+    const gateway = startGateway();
+    const { mover, other, moverMark, code } = await playingGame(gateway);
+
+    expect(await command(mover, "game:move", { index: 4 })).toEqual({ ok: true });
+    await flush(other);
+
+    for (const watched of [mover, other]) {
+      const view = latestView(watched) as RoomView;
+      expect(view.board?.[4]).toBe(moverMark);
+      expect(view.turn).not.toBe(moverMark);
+    }
+    expect(gateway.service.viewFor(code, "A")?.phase).toBe("playing");
+  });
+
+  test("a move out of turn is refused with NOT_YOUR_TURN", async () => {
+    const gateway = startGateway();
+    const { mover } = await playingGame(gateway);
+
+    expect(await command(mover, "game:move", { index: 4 })).toEqual({ ok: true });
+    expect(await command(mover, "game:move", { index: 0 })).toEqual({
+      ok: false,
+      error: "NOT_YOUR_TURN",
+    });
+  });
+
+  test("a move on an occupied cell is refused with CELL_TAKEN", async () => {
+    const gateway = startGateway();
+    const { mover, other } = await playingGame(gateway);
+
+    expect(await command(mover, "game:move", { index: 4 })).toEqual({ ok: true });
+    expect(await command(other, "game:move", { index: 4 })).toEqual({
+      ok: false,
+      error: "CELL_TAKEN",
+    });
+  });
+
+  test("while the opponent is away a move is refused with OPPONENT_AWAY", async () => {
+    const gateway = startGateway();
+    const { mover, other } = await playingGame(gateway);
+
+    other.socket.disconnect();
+    await waitFor(
+      mover,
+      () => eventsNamed(mover, "room:opponent_disconnected").length === 1,
+      "disconnect notice",
+    );
+    expect(await command(mover, "game:move", { index: 0 })).toEqual({
+      ok: false,
+      error: "OPPONENT_AWAY",
+    });
+  });
+
+  test("game:move is limited to 20 calls per second and recovers after the window", async () => {
+    const gateway = startGateway();
+    const { mover } = await playingGame(gateway);
+
+    // Each call inside the window reaches the service. The first move is legal, and the rest are
+    // refused with NOT_YOUR_TURN, which shows they were not rate limited.
+    expect(await command(mover, "game:move", { index: 0 })).toEqual({ ok: true });
+    for (let i = 1; i < 20; i++) {
+      expect((await command(mover, "game:move", { index: 0 })).error).toBe("NOT_YOUR_TURN");
+    }
+    expect(await command(mover, "game:move", { index: 0 })).toEqual({
+      ok: false,
+      error: "RATE_LIMITED",
+    });
+
+    gateway.setNow(START + 1_000);
+    expect((await command(mover, "game:move", { index: 0 })).error).toBe("NOT_YOUR_TURN");
+  });
+
+  // The spec (7.2 step 5) says game 1 moves from `starting` to `playing` after START_DELAY_MS.
+  // The service does not do this yet, so the game stays in `starting`. This is a known gap, not a
+  // passing check. Remove the todo and add a test when the service is fixed.
+  test.todo("game 1 moves from starting to playing after START_DELAY_MS (7.2 step 5)");
+});
+
+describe("room:activity over the wire (6.2, D11)", () => {
+  test("activity moves the inactivity deadline, and calls within 10 seconds are ignored", async () => {
+    const gateway = startGateway();
+    const { a, code } = await twoPlayers(gateway);
+    const deadline = () => gateway.service.viewFor(code, "A")?.inactivityDeadline;
+    expect(deadline()).toBe(START + INACTIVITY_MS);
+
+    gateway.setNow(START + 5_000);
+    a.socket.emit("room:activity", {});
+    await flush(a);
+    expect(deadline()).toBe(START + 5_000 + INACTIVITY_MS);
+
+    // Four seconds later is inside the 10-second interval, so this call does nothing.
+    gateway.setNow(START + 9_000);
+    a.socket.emit("room:activity", {});
+    await flush(a);
+    expect(deadline()).toBe(START + 5_000 + INACTIVITY_MS);
+
+    // Ten seconds after the accepted call, the next one counts again.
+    gateway.setNow(START + 15_000);
+    a.socket.emit("room:activity", {});
+    await flush(a);
+    expect(deadline()).toBe(START + 15_000 + INACTIVITY_MS);
   });
 });
 
@@ -291,7 +472,8 @@ describe("membership and closure events (ADR 0005)", () => {
     const { a, b, code, tokenA } = await twoPlayers(gateway);
 
     a.socket.disconnect();
-    await until(
+    await waitFor(
+      b,
       () => eventsNamed(b, "room:opponent_disconnected").length === 1,
       "disconnect notice",
     );
@@ -300,7 +482,8 @@ describe("membership and closure events (ADR 0005)", () => {
     const back = await connect(gateway);
     const resumed = await command(back, "room:resume", { code, sessionToken: tokenA });
     expect(resumed).toEqual({ ok: true, code, seat: "A" });
-    await until(() => eventsNamed(b, "room:opponent_reconnected").length === 1, "reconnect notice");
+    await flush(b);
+    expect(eventsNamed(b, "room:opponent_reconnected")).toEqual([{ name: "Ada" }]);
 
     const backView = latestView(back) as RoomView;
     const otherView = latestView(b) as RoomView;
@@ -313,8 +496,8 @@ describe("membership and closure events (ADR 0005)", () => {
     const { a, b } = await twoPlayers(gateway);
 
     expect(await command(b, "room:leave", {})).toEqual({ ok: true });
-    await until(() => eventsNamed(a, "room:opponent_left").length === 1, "opponent_left notice");
-    expect(eventsNamed(a, "room:opponent_left")[0]).toEqual({ name: "Grace" });
+    await flush(a);
+    expect(eventsNamed(a, "room:opponent_left")).toEqual([{ name: "Grace" }]);
     expect(latestView(a)?.opponent).toBeNull();
 
     expect(await command(b, "game:move", { index: 0 })).toEqual({
@@ -327,12 +510,13 @@ describe("membership and closure events (ADR 0005)", () => {
     const gateway = startGateway();
     const { a, b } = await twoPlayers(gateway);
 
-    gateway.setNow(1_000_000 + INACTIVITY_MS);
+    gateway.setNow(START + INACTIVITY_MS);
     gateway.service.removeInactiveRooms();
 
-    await until(() => eventsNamed(a, "room:closed").length === 1, "room:closed for A");
-    await until(() => eventsNamed(b, "room:closed").length === 1, "room:closed for B");
-    expect(eventsNamed(a, "room:closed")[0]).toEqual({ reason: "inactive" });
+    await flush(a);
+    await flush(b);
+    expect(eventsNamed(a, "room:closed")).toEqual([{ reason: "inactive" }]);
+    expect(eventsNamed(b, "room:closed")).toEqual([{ reason: "inactive" }]);
     expect(await command(a, "game:move", { index: 0 })).toEqual({
       ok: false,
       error: "NOT_IN_ROOM",
