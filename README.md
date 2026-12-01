@@ -44,6 +44,12 @@ bunx playwright install chromium   # once per machine
 bun run test:e2e                   # builds, then runs the Playwright suite in e2e/
 ```
 
+Before each release, run the same suite on Firefox and WebKit as well (ENG-33). This needs `bunx playwright install firefox webkit` once per machine:
+
+```sh
+bun run test:e2e:cross-browser     # Chromium, Firefox and WebKit
+```
+
 Unit, integration and component tests run with the coverage gate, which fails below 80%. For `shared` and `server` it covers lines, functions and statements (Bun cannot measure branches); for `client` it covers all four:
 
 ```sh

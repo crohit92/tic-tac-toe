@@ -12,7 +12,8 @@ Playwright tests for the two-player acceptance criteria (ADR 0011, build spec se
 - `tests/game.ts` has the game helpers. They find the mover from the turn banner and wait until both screens show each move, so no check reads a stale screen.
 - Retries are off (ENG-34). Tests wait for visible state, never for fixed delays.
 - Traces are kept on failure (`retain-on-failure`) and screenshots on failure (`only-on-failure`). They are written to `test-results/` and `playwright-report/`, which are git-ignored.
-- Chromium runs on every pull request (ENG-33). Firefox and WebKit are not yet configured; they run before each release.
+- Chromium runs on every pull request (ENG-33).
+- Firefox and WebKit run before each release with `bun run test:e2e:cross-browser` (ADR 0011 section 11.4). The script sets `E2E_CROSS_BROWSER=1`, which adds `two-players-firefox`, `inactivity-firefox`, `two-players-webkit` and `inactivity-webkit` projects (Desktop Firefox and Desktop Safari devices). The same 11 tests run on each engine, with the same two contexts per test and the same servers.
 
 ## Acceptance criteria covered
 

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:cross-browser": "E2E_CROSS_BROWSER=1 playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

@@ -31,6 +31,26 @@ function serverEnv(port: number, roomInactivityMs: number, sweepIntervalMs: numb
 
 const serverCommand = "bun run start";
 
+// The same two-player and inactivity projects, once per extra browser engine (A12, ENG-33).
+function crossBrowserProjects() {
+  const engines = [
+    { label: "firefox", device: devices["Desktop Firefox"] },
+    { label: "webkit", device: devices["Desktop Safari"] },
+  ];
+  return engines.flatMap(({ label, device }) => [
+    {
+      name: `two-players-${label}`,
+      testIgnore: /inactivity\.spec\.ts$/,
+      use: { ...device, baseURL: `http://localhost:${MAIN_PORT}` },
+    },
+    {
+      name: `inactivity-${label}`,
+      testMatch: /inactivity\.spec\.ts$/,
+      use: { ...device, baseURL: `http://localhost:${INACTIVITY_PORT}` },
+    },
+  ]);
+}
+
 export default defineConfig({
   testDir: "./tests",
   // Every test creates its own room, so tests may run in parallel. CI runs one worker so a failure
@@ -81,6 +101,9 @@ export default defineConfig({
       testMatch: /inactivity\.spec\.ts$/,
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${INACTIVITY_PORT}` },
     },
+    // Firefox and WebKit run only in the release check (ENG-33, ADR 0011 section 11.4). They are added
+    // when E2E_CROSS_BROWSER is set, so the pull request run stays on Chromium.
+    ...(process.env.E2E_CROSS_BROWSER ? crossBrowserProjects() : []),
   ],
   outputDir: "test-results",
 });
