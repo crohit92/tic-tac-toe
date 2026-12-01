@@ -1,16 +1,38 @@
 // The room screen (build spec 8.1, 8.2). Connects the room store and the socket helpers to the presentational components.
-import type { JSX } from "react";
+// While mounted it reports real input to the server (8.7) and shows the inactivity warning (8.3).
+import { useEffect, useState, type JSX } from "react";
 import { Board } from "../components/Board";
+import { InactivityWarning } from "../components/InactivityWarning";
 import { PlayerPanel } from "../components/PlayerPanel";
 import { TurnBanner } from "../components/TurnBanner";
-import { getServerOffsetMs, sendMove } from "../lib/socket";
+import { startActivityReporting } from "../lib/activity";
+import {
+  getServerOffsetMs,
+  isConnected,
+  onConnectionChange,
+  sendActivity,
+  sendMove,
+} from "../lib/socket";
 import { useCountdown } from "../hooks/useCountdown";
+import { useInactivityWarning } from "../hooks/useInactivityWarning";
 import { useRoomNotice, useRoomState } from "../state/roomStore";
 
 export function RoomPage(): JSX.Element {
   const view = useRoomState();
   const notice = useRoomNotice();
   const secondsLeft = useCountdown(view?.nextGameAt ?? null, getServerOffsetMs());
+  const [connected, setConnected] = useState(isConnected);
+  const warningMinutes = useInactivityWarning(
+    view?.inactivityDeadline ?? null,
+    getServerOffsetMs(),
+    connected,
+  );
+
+  useEffect(() => onConnectionChange(setConnected), []);
+  useEffect(
+    () => startActivityReporting({ target: document, now: Date.now, send: sendActivity }),
+    [],
+  );
 
   if (view === null) {
     const text = notice === "room_not_found" ? "This room is no longer available." : "Connecting…";
@@ -35,6 +57,8 @@ export function RoomPage(): JSX.Element {
       style={{ display: "grid", gap: "16px", padding: "16px", maxWidth: "480px", margin: "0 auto" }}
     >
       <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Room {view.code}</h1>
+
+      {warningMinutes !== null ? <InactivityWarning minutesLeft={warningMinutes} /> : null}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
         <PlayerPanel

@@ -35,6 +35,9 @@ export interface RealtimeClient {
   onConnectionChange(handler: (connected: boolean) => void): () => void;
   // Server clock minus local clock, from the latest room:state (build spec 6.5).
   getServerOffsetMs(): number;
+  // Reports real user input (build spec 8.7). Sent only while the socket is connected; no acknowledgement.
+  sendActivity(): void;
+  isConnected(): boolean;
 }
 
 export interface RealtimeDeps {
@@ -106,7 +109,8 @@ export function createRealtimeClient(deps: RealtimeDeps): RealtimeClient {
       const parsed = RoomClosedPayloadSchema.safeParse(payload);
       if (!parsed.success) return;
       dropActiveRoom();
-      clearRoom();
+      // An inactive close shows the closed screen (FR-51). An empty close needs no screen.
+      clearRoom(parsed.data.reason === "inactive" ? "closed_inactive" : null);
       notify(roomClosedHandlers, parsed.data.reason);
     });
 
@@ -227,6 +231,12 @@ export function createRealtimeClient(deps: RealtimeDeps): RealtimeClient {
     onRoomClosed: (handler) => subscribe(roomClosedHandlers, handler),
     onConnectionChange: (handler) => subscribe(connectionHandlers, handler),
     getServerOffsetMs: () => serverOffsetMs,
+    sendActivity() {
+      // Dropped while disconnected: the server would not see it anyway, and the next input after reconnect sends it.
+      if (socket?.connected !== true) return;
+      socket.emit(CLIENT_EVENT.ROOM_ACTIVITY, {});
+    },
+    isConnected: () => socket?.connected === true,
   };
 }
 
@@ -254,3 +264,7 @@ export const onRoomClosed = (handler: (reason: RoomClosedReason) => void): (() =
 export const onConnectionChange = (handler: (connected: boolean) => void): (() => void) =>
   realtime.onConnectionChange(handler);
 export const getServerOffsetMs = (): number => realtime.getServerOffsetMs();
+export const sendActivity = (): void => realtime.sendActivity();
+// The player has left the closed screen: forget the notice so the app goes back to Home (build spec 8.1).
+export const dismissRoomNotice = (): void => clearRoom();
+export const isConnected = (): boolean => realtime.isConnected();
