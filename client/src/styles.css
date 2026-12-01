@@ -1,0 +1,5 @@
+/* Global styles (build spec 8.5). Keyboard focus is always visible on buttons, inputs and links. */
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}

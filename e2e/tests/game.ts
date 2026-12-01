@@ -76,7 +76,8 @@ export async function snapshot(page: Page): Promise<Snapshot> {
       .getByRole("group", { name: "Board" })
       .getByRole("button")
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
-    banner: await page.locator('[aria-live="polite"]').textContent(),
+    // The turn banner is the div status region. The Copy code confirmation is a span with the same role.
+    banner: await page.locator('div[role="status"][aria-live="polite"]').textContent(),
     panels: await page.getByLabel(/ panel$/).allTextContents(),
   };
 }

@@ -59,7 +59,7 @@ describe("PlayerPanel", () => {
     render(<PlayerPanel name="Sam" mark="O" wins={0} isYou={false} active={false} />);
     const section = panel("Sam panel");
     expect(section.dataset.active).toBe("false");
-    expect(section.style.borderColor).toBe("rgb(212, 212, 216)");
+    expect(section.style.borderColor).toBe("rgb(113, 113, 122)");
     expect(screen.queryByText(/turn$/)).toBeNull();
     expect(screen.queryByText("Your turn")).toBeNull();
   });
