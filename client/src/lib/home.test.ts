@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vitest";
 import type { CreateRoomAck, JoinRoomAck } from "../../../shared/src/protocol";
 import { nameError, normaliseRoomCode, submitCreate, submitJoin, type HomeApi } from "./home";
 import { MESSAGES, messageForError } from "./messages";

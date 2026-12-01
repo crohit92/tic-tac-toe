@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { Socket } from "socket.io-client";
 import type { RoomView } from "../../../shared/src/protocol";
 import { clearRoom, getRoomStoreState } from "../state/roomStore";
 import { createRealtimeClient, type RoomClosedReason } from "./socket";
 import { loadSession, saveSession, sessionStorageKey } from "./session";
-import { memoryStorage } from "../test/memoryStorage";
+import { installMemoryStorage } from "../test/memoryStorage";
 
 const CODE = "ABCDEF";
 const TOKEN = "a".repeat(43);
@@ -63,7 +63,7 @@ function roomView(serverNow: number): RoomView {
 
 describe("lib/socket", () => {
   beforeEach(() => {
-    globalThis.localStorage = memoryStorage();
+    installMemoryStorage();
     clearRoom();
   });
 

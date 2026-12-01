@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   NAME_STORAGE_KEY,
   clearSession,
@@ -9,14 +9,14 @@ import {
   saveSession,
   sessionStorageKey,
 } from "./session";
-import { memoryStorage } from "../test/memoryStorage";
+import { installMemoryStorage } from "../test/memoryStorage";
 
 const CODE = "ABCDEF";
 const TOKEN = "a".repeat(43);
 
 describe("session storage (build spec 8.4)", () => {
   beforeEach(() => {
-    globalThis.localStorage = memoryStorage();
+    installMemoryStorage();
   });
 
   it("uses the ttt:session:{code} key", () => {
