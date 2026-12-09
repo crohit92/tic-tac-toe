@@ -1,316 +1,268 @@
-# Tic-Tac-Toe Online: Business Requirements Document
+# Tic-Tac-Toe: Requirements
 
 | Field | Value |
 |---|---|
-| Product | Tic-Tac-Toe Online (web, two-player, real-time) |
-| Version | 1.0 (requirements baseline) |
-| Date | 2026-11-27 |
-| Status | Baseline. Items marked **ASSUMPTION** were not answered by the stakeholder and must be confirmed. |
-| Audience | Product owner, developers, QA, and the AI agent that builds the app (see `02-build-spec-for-ai-agent.md`) |
+| Product | Tic-Tac-Toe (responsive web: online two-player and vs Computer) |
+| Version | 1.0 baseline |
+| Date | 2026-12-09 |
+| Status | Baseline from the requirements questionnaire of 2026-12-09. Items marked **ASSUMPTION** need product-owner confirmation; the stated default applies until then. |
+| Backlog | Azure DevOps board `crohit/TicTacToe` (see `docs/pbi/backlog.md`) |
 
 ---
 
-## 1. Purpose and Business Goal
+## 1. Purpose
 
-Two people in different places want to play a quick game of tic-tac-toe together over the internet, without installing anything and without sharing a screen. One person creates a game room, shares a short code with the other person through any channel they already use (phone call, WhatsApp, SMS, etc.), and the second person joins with that code. Both see the same live board, take turns, and keep a running score and a record of how long they have been playing.
+People want a quick game of tic-tac-toe in the browser with nothing to install and no sign-up. They play either:
 
-**Business goals**
+- **Online:** one person creates a room and shares its code outside the app (chat, call, SMS). A second person joins with the code. Both see the same live board.
+- **vs Computer:** one person plays against a computer opponent at a chosen difficulty, entirely in the browser.
 
-1. A new user can start a playable game in under 60 seconds with no sign-up.
-2. Both players always see the same board and the same turn state in real time.
-3. The app is simple enough that no instructions beyond a single screen are needed.
+### 1.1 Business goals
+
+| ID | Goal | Measure |
+|---|---|---|
+| G1 | Start playing fast | A new user can make a first move in under 60 seconds, with no sign-up. |
+| G2 | One truth for online games | Both online players always see the same board, turn, score and clocks. |
+| G3 | No manual needed | Each screen explains itself; there is no separate help page. |
 
 ---
 
 ## 2. Scope
 
-### 2.1 In scope (version 1.0)
+### 2.1 In scope (v1.0)
 
-- Creating a game room that produces a room code.
-- Joining an existing room with a room code.
-- Display names for both players.
-- Real-time shared 3x3 board between exactly two players.
-- Standard tic-tac-toe rules: win, draw, turn order, no overwriting.
-- Turn indicator that clearly highlights whose turn it is.
-- Scorecard of wins per player and draws, across consecutive games in the same room.
-- Automatic restart of the next game after each game ends.
-- Timer showing time spent by each player and the combined total.
-- Graceful handling of page refresh and temporary disconnection.
-- Responsive layout that works on desktop and mobile browsers.
+- Online mode: create room, join by code, exactly two players, real-time shared board.
+- vs Computer mode: Easy, Medium and Hard difficulty, running in the browser.
+- Display names (no accounts).
+- Standard 3x3 rules: turns, win, draw, no overwriting.
+- Random X/O assignment and automatic next game (auto-rematch) in online mode.
+- Scorecard (wins per player and draws) across the games of one room or session.
+- Clocks: time per player and a combined total.
+- Reconnect after a page refresh or a short network drop.
+- Pause while an online player is disconnected; room expiry after inactivity.
+- Responsive layout for desktop and mobile browsers.
 
-### 2.2 Out of scope (version 1.0)
+### 2.2 Out of scope (v1.0)
 
-- User accounts, login, passwords, or password reset.
-- Spectators or more than two players in a room.
-- In-app chat, voice, or video.
-- Computer (AI) opponent.
-- Persistent history of past rooms or games beyond the life of the room.
-- Leaderboards across rooms or users.
-- Native mobile apps (web only).
-- Internationalisation (English only).
-- Sharing the room code inside the app (the users share it outside the app, as the stakeholder requested).
+- Accounts, login, persisted profiles, game history beyond the life of a room.
+- Spectators or more than two players.
+- Chat, voice, video.
+- Leaderboards.
+- Native mobile or desktop apps.
+- Databases, Redis or any external store.
+- Dark mode and internationalisation (English only).
+- Sharing the room code from inside the app beyond a "Copy code" button.
 
 ---
 
-## 3. Stakeholders and Users
-
-| Role | Description | Key needs |
-|---|---|---|
-| Player (Room Creator) | Starts a game and shares the code | Quick room creation, easy-to-read code |
-| Player (Joiner) | Receives the code and joins | Join in one step, no confusion about whether they are in the right room |
-| Product owner | Defines what is built | Matches the agreed behaviour |
-
-There are no administrators in version 1.0.
-
----
-
-## 4. Glossary
+## 3. Glossary
 
 | Term | Meaning |
 |---|---|
-| Room | A single shared session between two players, identified by a room code. Contains the board, the scorecard, and the timers. |
-| Room code | A short code (6 characters) that identifies a room. Created by the system; shared by players outside the app. |
-| Creator | The player who created the room. |
-| Joiner | The player who entered the room code to join. |
-| Mark | The symbol a player places on the board: `X` or `O`. |
-| Game | One round of tic-tac-toe, from an empty board to a win or draw. |
-| Match / Session | All consecutive games played in one room, while the room exists. The scorecard covers the session. |
-| Seat | One of the two player positions in a room (Player A or Player B). |
-| Grace hold | The state where a game is paused because a player has disconnected. |
-| User activity | Any user input on the page: mouse movement or click, touch, key press, or scroll. Used to decide whether a room is still in use (D11). |
+| Room | An online session for two players, identified by a room code. Holds the board, scorecard and clocks. |
+| Room code | 6-character code that identifies a room. |
+| Seat | One of the two player positions in a room (Seat A = creator, Seat B = joiner). Scores belong to seats. |
+| Mark | `X` or `O`. |
+| Game | One round, from an empty board to a win or draw. |
+| Session | All consecutive games in one room (online) or one vs-Computer sitting. The scorecard covers the session. |
+| Session token | A secret the server issues to a seat so the same browser can reclaim that seat after a refresh. |
+| Paused | An online game state in which moves are blocked because a seated player is disconnected. |
 
 ---
 
-## 5. Assumptions and Decisions Already Agreed
+## 4. Agreed Decisions
 
-These were confirmed by the stakeholder through the requirements questionnaire.
+From the requirements questionnaire, 2026-12-09.
 
-| # | Topic | Agreed decision |
+| # | Topic | Decision |
 |---|---|---|
-| D1 | Who plays X or O | Assigned **randomly** when the second player joins. The player assigned X moves first in game 1. |
-| D2 | What happens after a game ends | The next game **starts automatically after a 10-second timeout**. No confirmation click. |
-| D3 | Time tracking | **Per-player time** plus a **combined total** for both players. |
-| D4 | Disconnect mid-game | The game **waits indefinitely**. The board is paused until the player returns. |
-| D5 | Player identity | Each player enters a **display name**. No login. |
-| D6 | Persistence | Room data survives a **page refresh**. Rooms are held in server memory, so a server restart ends all rooms. |
-| D7 | Draws | **Counted** on the scorecard. |
-| D8 | Spectators | **Not allowed**. A room holds exactly two players. |
-| D9 | Tech stack | Backend: **Bun + TypeScript + Socket.IO**. Frontend: **React + Tailwind CSS**. No database and no Redis (see D10). |
-| D10 | Storage | **No Redis or other database.** All room state is kept in server memory. |
-| D11 | Room closure by inactivity | A room is **closed (deleted) after 30 minutes without user activity**. "User activity" means the user is doing something on the page (see FR-50). If both players are disconnected, the 30 minutes start when the last player disconnects. If at least one player is connected, the room stays open as long as that player is active. A player who minimises the browser and does nothing is treated as inactive, and their room is removed. |
+| D1 | Game modes | **Online 2-player** and **vs Computer**. No local hot-seat mode. |
+| D2 | Platform | **Responsive web** app. |
+| D3 | Stack | **Bun + TypeScript** server with **Socket.IO**; **React** + Tailwind CSS client. |
+| D4 | Identity | **Display name only.** No accounts. |
+| D5 | Computer opponent | **Easy / Medium / Hard.** Easy = random legal move. Medium = best move about half the time, random otherwise. Hard = unbeatable (minimax). |
+| D6 | Computer location | vs Computer runs **entirely in the browser**. It needs no server connection. It uses the same rules library as the server. |
+| D7 | Storage | **Server memory only.** Rooms survive a page refresh but not a server restart. No database or Redis. |
+| D8 | Mark assignment and rematch | Marks are assigned **randomly** when the second player joins. X moves first in game 1. The next game **starts automatically** after a short countdown, and the first move alternates. |
+| D9 | Extras | **Scorecard**, **clocks** (per player and total) and **reconnect on refresh**. |
+| D10 | Disconnects | The game **pauses** while a player is away, and the seat is held. A room is **deleted after 30 minutes with nobody connected**. |
+| D11 | Backlog | PBIs are agent-generated, live on the **Azure DevOps board** `crohit/TicTacToe`, and are reviewed by a human. |
 
-### 5.1 Assumptions still to be confirmed
+### 4.1 Assumptions to confirm
 
-These were not explicitly answered. The product owner should confirm or correct them before build starts. The default used in the build is stated in each row.
-
-| # | Topic | Default used in this document |
+| # | Topic | Default used |
 |---|---|---|
-| A1 | Starting player after an auto-restart | The player who moved **second** in the previous game moves first in the next game, so the first move alternates. Draws also alternate. |
-| A2 | Timer: when a player's clock runs | A player's clock runs from the moment they join the room until they leave the room or disconnect. Time spent disconnected does not count for that player. |
-| A3 | Timer: what "total" means | The sum of both players' clocks. Timers keep running while waiting for the second player to join. |
-| A4 | Room expiry | A room is deleted after **30 minutes without user activity**, as defined in D11 and FR-50. |
-| A5 | Leaving a room | A player can click **Leave room**. Their seat becomes free. If both seats are empty the room is deleted immediately. Anyone with the code can take a free seat while the room still exists. |
-| A6 | Game paused while a player is away | Moves are blocked. The remaining player sees "Waiting for [name] to reconnect". The disconnected player's seat stays reserved for them. If the disconnected player leaves (A5) the game is abandoned and the scorecard is not changed. |
-| A7 | Scores after a player leaves | The scorecard keeps the wins and draws already recorded. A new joiner into a freed seat starts with the same scores for the seat, so that the scorecard reflects seats, not individual people. |
-| A8 | Game start before both players are present | A game cannot start until two players are in the room. The creator sees a "Waiting for opponent" screen with the room code. |
-| A9 | Room code format | 6 characters, uppercase letters and digits. Characters that look alike (`O`, `0`, `I`, `1`) are excluded. Example: `K7Q4MR`. |
-| A10 | Display name rules | Required. 1 to 20 characters. Leading and trailing spaces trimmed. Duplicate names between the two players are allowed; the seat, not the name, identifies the player. |
-| A11 | Mobile support | Responsive web layout that works on common phone widths (360 px and up). |
-| A12 | Browser support | Latest two versions of Chrome, Edge, Firefox, Safari (desktop and iOS/Android). |
-| A13 | Score reset | Scores persist for the life of the room. They reset only when a new room is created. |
-| A14 | Joining a full room | Refused with a clear message: "This room is full." |
-| A15 | Invalid room code | Refused with a clear message: "No room found with this code." |
+| A1 | Rematch countdown | 5 seconds, shown on both screens. |
+| A2 | First move in later games | The player who moved second in the previous game moves first in the next. This alternates after draws too. |
+| A3 | What a player's clock measures | **Chess-clock style:** a player's clock runs only during their own turn, while the game is not paused. **Total** is the sum of both clocks. Clocks accumulate across the session and do not reset per game. |
+| A4 | Room code format | 6 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, which leaves out look-alikes `0 O 1 I`. Input is case-insensitive. |
+| A5 | Display name | Required. 1–20 characters after trimming. The two players may use the same name. |
+| A6 | Joining a full room | Refused with "This room is full." |
+| A7 | Unknown code | Refused with "No room found with this code." |
+| A8 | Leaving | A **Leave room** button frees the seat. If the other player is still present, the current game is abandoned without a score change and the room waits for a new joiner. The scores stay with the seat. If both seats are empty, the room is deleted at once. |
+| A9 | Who starts vs Computer | The human picks X or O before the first game; X moves first. After that the first move alternates, as in A2. |
+| A10 | vs Computer refresh | The vs-Computer session (board, difficulty, scorecard, clocks) is kept in `sessionStorage` and restored after a refresh. |
+| A11 | Computer move delay | The computer waits 300–600 ms before moving so its move is visible. Tests can set this to 0. |
+| A12 | Browsers | Latest two versions of Chrome, Edge, Firefox and Safari. Phone widths from 360 px. |
+| A13 | Reconnect window | No limit while the room exists. The room lives until the 30-minute empty-room expiry in D10. |
 
 ---
 
-## 6. Functional Requirements
+## 5. Functional Requirements
 
-Priority: **M** = Must have for v1.0, **S** = Should have. All v1.0 items are Must unless stated.
+Priority: **M** = must, **S** = should.
 
-### 6.1 Home screen and room entry
+### 5.1 Home
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-01 | The home screen offers two choices: **Create room** and **Join room**. | M |
-| FR-02 | **Create room** asks for a display name, then creates a room and shows the room code in large, easy-to-copy text. | M |
-| FR-03 | The room code can be copied to the clipboard with one click ("Copy code" button). | M |
-| FR-04 | **Join room** asks for a display name and a room code. The code input is case-insensitive. | M |
-| FR-05 | If the code does not match a room, show "No room found with this code." (A15) | M |
-| FR-06 | If the room already has two players, show "This room is full." (A14) | M |
-| FR-07 | After creating or joining, the user lands directly in the room. No extra confirmation step. | M |
+| FR-01 | The home screen offers **Play online: Create room**, **Play online: Join room** and **Play vs Computer**. | M |
+| FR-02 | Online choices ask for a display name (A5). Invalid input is explained beside the field. | M |
+| FR-03 | **Create room** creates a room, places the creator in Seat A and shows the room code in large text. | M |
+| FR-04 | A **Copy code** button copies the room code to the clipboard and confirms with "Copied". | M |
+| FR-05 | **Join room** takes a display name and a room code (case-insensitive, A4). | M |
+| FR-06 | An unknown code shows A7. A full room shows A6. | M |
+| FR-07 | After creating or joining, the user lands in the room with no extra confirmation step. | M |
 
-### 6.2 Room lobby
+### 5.2 Online lobby and game
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-08 | When the creator is alone in the room, the screen shows "Waiting for opponent" and the room code. | M |
-| FR-09 | When the second player joins, both screens update automatically without refreshing. | M |
-| FR-10 | Marks are assigned randomly at the moment the second player joins (D1). Each player sees their own mark and the opponent's mark. | M |
-| FR-11 | A three-second start countdown is shown before game 1 begins. (Introduced for clarity; see open question OQ-3.) | S |
+| FR-10 | While alone, the creator sees "Waiting for opponent" and the room code. | M |
+| FR-11 | When the second player joins, both screens update without a reload. Marks are assigned randomly (D8). Each player sees their own name and mark and the opponent's. | M |
+| FR-12 | A turn indicator clearly shows whose turn it is ("Your turn" / "Waiting for {name}"). | M |
+| FR-13 | Only the player whose turn it is can place a mark, and only on an empty cell. The server rejects other moves, and the client disables them. | M |
+| FR-14 | The server detects a win (3 in a row, column or diagonal) and a draw (full board, no winner). The winning line is highlighted. | M |
+| FR-15 | After a win or draw, both screens show the result and an A1 countdown. Then a new game starts automatically with the first move alternating (A2). | M |
+| FR-16 | The server is authoritative. The client shows server state and never decides results on its own. | M |
 
-### 6.3 Game board and rules
+### 5.3 vs Computer
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-12 | The board is a 3x3 grid, shared in real time by both players. | M |
-| FR-13 | Only the player whose turn it is can place a mark. Any other click is ignored. | M |
-| FR-14 | A mark can only be placed on an empty cell. | M |
-| FR-15 | After each move, the turn passes to the other player. | M |
-| FR-16 | The game is won when a player has three of their marks in a row, column, or diagonal. | M |
-| FR-17 | The game is a draw when all nine cells are filled and no player has won. | M |
-| FR-18 | When a game ends, moves are disabled and the result is shown: "[Name] wins!" or "It's a draw!". | M |
-| FR-19 | The winning three cells are highlighted. | S |
-| FR-20 | Placing a mark is confirmed to both players within one second on a normal connection. | M |
+| FR-20 | The player picks a difficulty (Easy / Medium / Hard) and a mark (A9) before the first game. | M |
+| FR-21 | The computer behaves as D5. On **Hard** the computer never loses. | M |
+| FR-22 | The player can change difficulty between games; this resets the scorecard and clocks. | S |
+| FR-23 | After a game ends, the next game starts automatically after the A1 countdown. | M |
+| FR-24 | vs Computer works with no server connection, for example offline after the page has loaded. | M |
+| FR-25 | A refresh restores the vs-Computer session (A10). | S |
 
-### 6.4 Turn indicator
+### 5.4 Scorecard
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-21 | The screen clearly shows whose turn it is, using the player's display name and mark (for example "Radha (X) to play"). | M |
-| FR-22 | The active player's panel is visually highlighted (for example a coloured border and a "Your turn" label for that player). | M |
-| FR-23 | Each player sees "Your turn" or "[Opponent name]'s turn" in plain words, not only colour. | M |
-| FR-24 | When the game is paused (FR-30), the turn indicator shows "Paused: waiting for [name] to reconnect". | M |
+| FR-30 | A scorecard shows each player's wins and the number of draws for the session. | M |
+| FR-31 | Online, scores belong to seats and persist for the life of the room. They reset only when a new room is created. An abandoned game (A8) does not change scores. | M |
 
-### 6.5 Auto-restart and first move
+### 5.5 Clocks
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-25 | When a game ends, a 10-second countdown is shown ("Next game in 10…") (D2). | M |
-| FR-26 | When the countdown reaches zero, the board clears and a new game starts automatically. No confirmation is needed. | M |
-| FR-27 | The first move in each new game follows the rule in A1: the first move alternates between players. | M |
-| FR-28 | The scorecard is updated at the moment the game ends, before the countdown starts. | M |
-| FR-29 | If a player disconnects during the countdown, the next game does not start until both players are back (FR-30). | M |
+| FR-40 | Each player has a clock with A3 semantics, displayed as `mm:ss` (or `h:mm:ss` after an hour). | M |
+| FR-41 | A **Total** clock shows the sum of both player clocks. | M |
+| FR-42 | Online, the server owns clock values. Clients display server values and may tick locally between updates, but they correct to the server value on each update. | M |
+| FR-43 | Clocks do not run while a game is paused, during the rematch countdown, or while waiting for an opponent. | M |
 
-### 6.6 Disconnect and reconnect
+### 5.6 Reconnect, pause, leave, expiry (online)
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-30 | If a player's connection drops (closed browser, network loss, device sleep), the game is paused and waits indefinitely (D4). | M |
-| FR-31 | The remaining player sees a notice "Waiting for [name] to reconnect" and cannot place marks. | M |
-| FR-32 | When the disconnected player returns (by reopening the page or refreshing it), they are put back in their seat with the board, scores, and timers as they were (D6). | M |
-| FR-33 | Returning players are identified by a session token kept in the browser, so they do not need to type the room code again. | M |
-| FR-34 | If a player returns to a room whose seat has been taken by someone else (only possible after A5), they are shown "This room is full." | M |
+| FR-50 | On joining, the browser stores the room code and session token in `sessionStorage`. After a refresh or network drop it reconnects to the same seat with no user action. | M |
+| FR-51 | While a seated player is disconnected, the game is paused. The other player sees "{name} disconnected. Waiting for them to return." Moves are blocked. | M |
+| FR-52 | When the player returns, the game resumes from the same state. | M |
+| FR-53 | **Leave room** behaves as A8, after a confirmation prompt. | M |
+| FR-54 | A room with no connected players for 30 minutes is deleted. A browser that tries to reconnect to a deleted room sees "This room has closed" and a link home. | M |
+| FR-55 | An invalid or stale session token cannot take a seat. It is treated as a fresh join attempt (A6/A7). | M |
 
-### 6.7 Scorecard
+### 5.7 Layout and accessibility
 
-| ID | Requirement | Priority |
+| ID | Requirement | Pri |
 |---|---|---|
-| FR-35 | A scorecard shows each player's display name and mark, and their number of wins. | M |
-| FR-36 | The scorecard shows a separate count of draws (D7). | M |
-| FR-37 | The scorecard counts only completed games (win or draw). Abandoned or paused games are not counted. | M |
-| FR-38 | The scorecard shows the total number of games played in the room. | S |
-| FR-39 | The scorecard is visible at all times in the room, including during the countdown and while paused. | M |
-| FR-40 | Scores persist for the life of the room and reset only when a new room is created (A13). | M |
-
-### 6.8 Timers
-
-| ID | Requirement | Priority |
-|---|---|---|
-| FR-41 | Each player has a visible timer showing the time they have spent in the room (D3). | M |
-| FR-42 | A combined total timer shows the sum of both players' time (D3). | M |
-| FR-43 | Timers use the rules in A2 and A3: they run while the player is connected to the room, and pause while the player is disconnected. | M |
-| FR-44 | Timers are shown in `HH:MM:SS` (or `MM:SS` when under an hour). | M |
-| FR-45 | Timers are kept accurate across page refreshes (the time already spent is not lost). | M |
-
-### 6.9 Leaving and room lifecycle
-
-| ID | Requirement | Priority |
-|---|---|---|
-| FR-46 | A **Leave room** button is available to both players at all times. | M |
-| FR-47 | When a player leaves, the other player is notified ("[Name] left the room") and the game is abandoned (A5, A6). | M |
-| FR-48 | A room is deleted when both seats are empty (A5) or when there has been no user activity for 30 minutes (D11). | M |
-| FR-49 | When a room is deleted, a player who tries to use its code sees "No room found with this code." (A15) | M |
-| FR-50 | Activity is counted only when the user does something on the page: mouse movement or click, touch, key press, or scroll. Switching tabs, minimising the window, or leaving the page idle does **not** count. Joining, resuming, and making a move also count. | M |
-| FR-51 | When a room is deleted for inactivity, both players (if still connected) see "This room was closed after 30 minutes of inactivity." and are returned to the home screen. | M |
+| FR-60 | The layout works at 360 px and up without horizontal scrolling. | M |
+| FR-61 | Board cells are buttons with accessible labels ("Row 1, column 2, empty"). The game can be played with the keyboard alone. | M |
+| FR-62 | Status changes (turn, result, pause) are announced through an ARIA live region. | S |
 
 ---
 
-## 7. Non-Functional Requirements
+## 6. Non-Functional Requirements
 
-| ID | Category | Requirement |
-|---|---|---|
-| NFR-01 | Real-time | Moves, turn changes, and score updates reach the other player within 1 second under normal conditions (both players on ordinary broadband). |
-| NFR-02 | Availability | The app must work whenever the server is running. No downtime target is set for v1.0. |
-| NFR-03 | Usability | A first-time user can create a room and understand the rules without help documentation. |
-| NFR-04 | Accessibility | Keyboard-operable board (Tab and Enter/Space). Colour is never the only signal (turn and winner text are always shown). Text contrast meets WCAG AA. |
-| NFR-05 | Responsiveness | Layout works from 360 px width phones to large desktop screens. |
-| NFR-06 | Security | Room codes must be random and not guessable in practice. Join attempts are limited to 10 per minute per connection to stop code guessing. |
-| NFR-07 | Privacy | Only the display name is stored about a player. No email, phone, IP history, or cookies beyond the session token (FR-33). |
-| NFR-08 | Data retention | Room data is kept in server memory only while the room exists (FR-48). It is lost on server restart. No long-term storage. |
-| NFR-09 | Scalability | v1.0 targets a small number of concurrent rooms (under 500) on a single server process. Horizontal scaling is out of scope; a later version would need a shared store. |
-| NFR-10 | Maintainability | Code is written in TypeScript with strict types on both client and server, and includes automated tests for the game rules (section 9 of the build spec). |
-| NFR-11 | Deployment | The app runs as one backend service that also serves the built web client. No external services are required. |
-
----
-
-## 8. Acceptance Criteria (Key Scenarios)
-
-Each scenario must pass before v1.0 is accepted.
-
-| AC | Scenario | Expected result |
-|---|---|---|
-| AC-01 | Creator creates a room | Room code appears; creator sees "Waiting for opponent". |
-| AC-02 | Joiner enters valid code | Both screens show the same board, two names, and marks X and O. |
-| AC-03 | Joiner enters invalid code | "No room found with this code." appears; no room is joined. |
-| AC-04 | Third person joins a full room | "This room is full." appears. |
-| AC-05 | Player clicks out of turn | Nothing changes on the board. |
-| AC-06 | Player clicks an occupied cell | Nothing changes on the board. |
-| AC-07 | Three in a row | Winner is announced on both screens; winning cells highlighted; score increases by one for the winner. |
-| AC-08 | Board full, no winner | "It's a draw!" on both screens; draw count increases by one. |
-| AC-09 | Game ends | 10-second countdown appears on both screens; new board starts automatically; first move alternates. |
-| AC-10 | Turn highlight | Only the active player's panel is highlighted; text says whose turn it is. |
-| AC-11 | Player refreshes the page mid-game | Player returns to the same seat, same board, same scores, and timer continues without losing time. |
-| AC-12 | Player closes the browser mid-game | Game shows "Waiting for [name] to reconnect" on the other screen. Board does not change until the player returns. |
-| AC-13 | Player returns after a long disconnect | Game resumes exactly where it stopped. |
-| AC-14 | Player clicks Leave room | Other player is notified and the game is abandoned; if both have left, the room no longer accepts the code. |
-| AC-15 | Both players disconnected for 30 minutes | Room is deleted; its code is rejected (FR-49). |
-| AC-16 | Both players connected but idle (no mouse, key, touch, or scroll) for 30 minutes, for example browsers minimised | Room is deleted; both players are returned to home with the inactivity message (FR-51). |
-| AC-17 | One player disconnected for longer than 30 minutes, the other player keeps interacting with the page | Room stays open. The disconnected player can still return with the room code and resume (FR-32). |
-| AC-18 | Timers | Each player's time and the combined total update every second and do not count time while disconnected. |
-| AC-19 | Mobile phone | All controls usable at 360 px width; board cells at least 44 px tall. |
-| AC-20 | Two browser windows as two players | Real-time sync works in both windows, including on different networks. |
-
----
-
-## 9. Error Messages (Standard Text)
-
-| Situation | Message |
+| ID | Requirement |
 |---|---|
-| Room code not found | No room found with this code. |
-| Room full | This room is full. |
-| Display name missing | Please enter your name. |
-| Display name too long | Name must be 20 characters or fewer. |
-| Opponent disconnected | Waiting for [name] to reconnect. |
-| Opponent left | [Name] left the room. The game has ended. |
-| Connection lost (own side) | Connection lost. Trying to reconnect… |
-| Server unavailable | We could not reach the game server. Please try again. |
-| Join rate limit | Too many attempts. Please wait a minute and try again. |
+| NFR-01 | **Latency:** a move appears on the opponent's screen within 300 ms on a normal connection. |
+| NFR-02 | **Capacity:** one server process handles at least 500 concurrent rooms. |
+| NFR-03 | **Security:** all client input is validated on the server against schemas. Session tokens are unguessable (≥ 128 bits of randomness). Moves and room actions are rate-limited per connection. No secrets in the repository. |
+| NFR-04 | **Determinism:** time and randomness are injected, so the rules, the AI, the timers and the expiry are testable without real waiting. |
+| NFR-05 | **Deployability:** one process serves both the built client and the Socket.IO endpoint, configured only by environment variables (`PORT` and similar). |
+| NFR-06 | **Maintainability:** strict TypeScript. Module boundaries are enforced by tooling (section 7). |
 
 ---
 
-## 10. Open Questions (for the product owner)
+## 7. Engineering Guidelines (mandatory)
 
-These do not block the build, because a default is already in section 5.1. They should be answered before release.
+These come from the project guidelines and apply to every PBI.
 
-| ID | Question | Default if not answered |
-|---|---|---|
-| OQ-1 | Confirm A1 (first move alternates) or change to "loser starts". | Alternate. |
-| OQ-2 | Confirm the timer rules in A2 and A3. | As written. |
-| OQ-3 | Is the 3-second start countdown (FR-11) wanted, or should the first game start immediately? | Include it. |
-| OQ-4 | Should the app show a "Copy invite message" with the code and a link, so the code can be pasted into WhatsApp? A link would need the server to know the room, which the code already does. | Copy code only. |
-| OQ-5 | Should the room code also be shareable as a link (e.g. `/room/K7Q4MR`) so the other person just taps it? | No for v1.0. Code only. Revisit after release. |
-| OQ-6 | Who may leave the game when it is paused? Should there be an option for the remaining player to "End game and start a new room"? | Only the Leave room button (A5). |
-| OQ-7 | Should a player be able to rename themselves during a session? | No. |
-| OQ-8 | Dark mode required? | No (light theme only in v1.0). |
+### 7.1 Architecture documentation
 
----
+- Architecture is documented **per module** as **Architecture Decision Records** in `docs/adr/`. Each ADR records context, decision, alternatives considered and consequences.
+- ADRs are reviewed periodically. If a PR goes back and forth repeatedly between the developer agent and the review agent, the ADR is probably ambiguous. **Fix the ADR, not the code.**
+- Before implementation starts, subagents challenge the architecture to find weak points (architecture review).
 
-## 11. Traceability
+### 7.2 Quality gates (enforced in CI)
 
-| Business goal (section 1) | Requirements |
+| ID | Gate |
 |---|---|
-| Start a game in under 60 seconds | FR-01 to FR-07, FR-10, NFR-03 |
-| Shared, consistent board in real time | FR-09, FR-12 to FR-20, NFR-01 |
-| Simple and understandable play | FR-21 to FR-24, NFR-03, NFR-04 |
-| Running score and time | FR-35 to FR-45 |
-| Reliable through browser issues | FR-30 to FR-34, AC-11 to AC-13 |
+| QG-1 | Linting passes with zero errors. |
+| QG-2 | Formatting check passes. |
+| QG-3 | Type check (strict) passes. |
+| QG-4 | Unit tests pass, with **line and branch coverage ≥ 80%** per package. |
+| QG-5 | End-to-end tests pass. External systems are mocked, and time is controllable, so the gate runs fast. |
+| QG-6 | All architecture rule scripts in 7.3 pass. |
+| QG-7 | The production build succeeds. |
+
+### 7.3 Architecture rules (enforced by scripts in CI)
+
+| ID | Rule |
+|---|---|
+| AR-1 | Every import inside the library package (`packages/shared`) is relative. It has no path aliases and no self-package imports. |
+| AR-2 | The library does not depend on any application (`apps/*`). |
+| AR-3 | There are no circular dependencies between modules or files. |
+| AR-4 | No secrets in code or history (secret scanning). |
+| AR-5 | Every script in every `package.json` is documented in `README.md` or `CONTRIBUTING.md`. |
+
+### 7.4 Backlog
+
+- PBIs are **generated by an agent**, never hand-written, and **reviewed by a human**.
+- Each PBI links to its **predecessors and successors** (ADO Predecessor/Successor links).
+- Each PBI states its **acceptance criteria** and an **exit condition** that defines success.
+
+---
+
+## 8. Proposed Module Structure
+
+To be confirmed and detailed by the ADRs.
+
+| Module | Path | Role | May depend on |
+|---|---|---|---|
+| Shared library | `packages/shared` | Pure game rules, computer opponent, protocol contract (event names, zod schemas, error codes), clock arithmetic | nothing internal |
+| Server | `apps/server` | Socket.IO gateway, room store, room lifecycle, clocks, expiry, static hosting | `packages/shared` |
+| Web client | `apps/web` | React UI, socket client, vs-Computer controller, session storage | `packages/shared` |
+| E2E | `e2e/` | Playwright tests against a built server with a controllable clock | apps (as black boxes) |
+
+---
+
+## 9. Acceptance Scenarios (end to end)
+
+| ID | Scenario |
+|---|---|
+| AC-01 | Alice creates a room and sees a 6-character code. Bob joins with the code in lowercase. Both see each other's name and mark within 1 s. |
+| AC-02 | Bob joins a room that already has two players and sees "This room is full." A bad code shows "No room found with this code." |
+| AC-03 | The player not on turn cannot place a mark. A taken cell cannot be overwritten. |
+| AC-04 | A completed row ends the game. Both see the winner, the line is highlighted, the score increments and a new game starts after the countdown with the other player moving first. |
+| AC-05 | A full board with no line is a draw. Draws increments and the next game starts. |
+| AC-06 | Bob refreshes mid-game. Alice sees the paused message. Bob is back in his seat with the same board, scores and clocks, and play resumes. |
+| AC-07 | Both players close their tabs. After 30 minutes (simulated clock) the room is deleted, and a reconnect attempt shows "This room has closed". |
+| AC-08 | A player's clock advances only during their own turn. Total equals the sum of both clocks. |
+| AC-09 | vs Computer on Hard: across every possible human move sequence, the computer never loses (unit-tested exhaustively). In the browser, a game completes with the network blocked. |
+| AC-10 | vs Computer: a refresh restores board, difficulty, scorecard and clocks. |
+| AC-11 | Leave room asks for confirmation, frees the seat and leaves the scores with the seat. The remaining player sees "Waiting for opponent". |
+| AC-12 | The full UI is usable at 360 px wide and with the keyboard only. |
