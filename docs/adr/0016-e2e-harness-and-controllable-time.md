@@ -24,14 +24,14 @@ The acceptance scenarios (section 9) need two real browsers in one room (AC-01 t
 
 | Side | Mechanism |
 |---|---|
-| **Server** | With `TEST_CONTROLS=1`, the server uses a `ManualClock`: real time plus an offset (ADR 0004). `POST /__test/clock/advance` with `{ "ms": number }` adds to the offset, then runs `roomService.tick()` at once (ADR 0013) and returns `{ now }`. `GET /__test/clock` returns `{ now }`. `GET /__test/rooms/:code` returns `{ exists: boolean, connectedSeats: number, emptySince: number \| null }`, never tokens or names, so a test can wait for the server to have seen an event before it moves time. The routes do not exist without `TEST_CONTROLS=1`, and the server refuses to start with test controls in production (ADR 0012). |
+| **Server** | With `TEST_CONTROLS=1`, the server uses a `ManualClock` (ADR 0004): on the `default` server in `follow` mode (real time plus an offset), on the `server-time` server in `frozen` mode (`TEST_CLOCK=frozen`), where server time moves **only** when a test advances it. `POST /__test/clock/advance` with `{ "ms": number }` adds to the offset, then runs `roomService.tick()` at once (ADR 0013) and returns `{ now }`. `GET /__test/clock` returns `{ now }`. `GET /__test/rooms/:code` returns `{ exists: boolean, connectedSeats: number, emptySince: number \| null }`, never tokens or names, so a test can wait for the server to have seen an event before it moves time. The routes do not exist without `TEST_CONTROLS=1`, and the server refuses to start with test controls in production (ADR 0012). |
 | **Browser** | Playwright's clock API (`page.clock.install()`, `page.clock.runFor(ms)`) controls `Date.now`, `setTimeout` and `setInterval` in the page. These are what the web app's real ports use (ADR 0004). It is used for the vs-Computer countdown and clocks, and for the display tick. |
 | **Computer delay** | vs-Computer tests open the app with `?aiDelay=0` (A11, ADR 0015). |
 
 **Server time is shared by every room on that server.** Advancing it by 30 minutes would expire other tests' rooms. So the suite has two Playwright projects:
 
 - `default`: all tests not tagged `@server-time`. Runs fully parallel against the server on `E2E_PORT`.
-- `server-time`: tests tagged `@server-time`. Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry.
+- `server-time`: tests tagged `@server-time`. Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry with `TEST_CLOCK=frozen`. Because that clock does not follow real time, every server-time value a test reads is exactly the sum of its advances. A slow CI runner changes nothing. The rate limiter's windows (ADR 0012) also use this clock, so they only slide when time is advanced. Each server-time test uses fresh connections and stays far below the limits.
 
 **A test that needs server time to pass is tagged `@server-time`.** That covers every test that waits for something the server's ticker decides (ADR 0013), and every test that asserts on a server-owned time value, such as an online clock reading (FR-42, ADR 0010):
 
@@ -47,7 +47,11 @@ Tests in `default` must not depend on an online countdown ending. They may asser
 
 AC-08 is tested in **both modes**, because both show A3 chess clocks (ADRs 0010, 0015). In both tests the page clock is installed before load and **paused**, so the display tick does not move the readings while the test asserts.
 
-- **Online** (`@server-time`): with X (Alice) to move, advance server time by 7000 ms. Alice moves. The advance sends no view, so it is the move that brings the new values to both browsers. Assert on both pages: Alice `00:07`, Bob `00:00`, Total `00:07`. Then, on Bob's turn, advance by 4000 ms and Bob moves. Assert Alice still `00:07` (her clock did not run on Bob's turn), Bob `00:04`, Total `00:11`. With the page clock paused, the browser shows exactly the server's values (ADR 0010: the offset is taken at receipt). The few real milliseconds a move takes are rounded down by `formatDuration`.
+- **Online** (`@server-time`, frozen server clock): marks are random (D8), and tests cannot seed them. So the test first waits for both boards, then reads each page's own mark label and calls the page showing X `first` and the other `second`. Every step and assertion below is per role, never per name.
+  1. With `first` to move, advance server time by 7000 ms. `first` moves. The advance sends no view, so it is the move that brings the new values to both browsers. Assert on both pages: `first` `00:07`, `second` `00:00`, Total `00:07`.
+  2. On `second`'s turn, advance by 4000 ms. `second` moves. Assert `first` still `00:07` (their clock did not run on the other turn), `second` `00:04`, Total `00:11`.
+
+  The server clock is frozen, so these readings are exact: no real time between a clock starting and a move is counted. The page clock is paused, so the browser shows exactly the server's values (ADR 0010: the offset is taken at receipt).
 - **vs Computer** (`default`, `?aiDelay=0`): human plays X. `page.clock.runFor(7000)` on the human's turn, then the human moves, then `page.clock.runFor(1)` so the zero-delay computer move runs. Assert human `00:07`, computer `00:00`, Total `00:07`. A second human turn of `runFor(3000)` then shows human `00:10` and Total `00:10`.
 
 Asserting that Total equals the sum is done on these fixed readings, so no tick can land between reading the panels and reading the total.

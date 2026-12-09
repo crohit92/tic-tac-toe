@@ -31,6 +31,7 @@ The room service (ADR 0011) knows nothing about sockets. Something has to connec
 | `ROOM_EMPTY_TTL_MS` | `1800000` | D10, 30 minutes. |
 | `TICK_INTERVAL_MS` | `250` | ADR 0013. |
 | `TEST_CONTROLS` | unset | `1` enables the test routes and the `ManualClock` (ADR 0016). The process **refuses to start** if `TEST_CONTROLS=1` and `NODE_ENV=production`. |
+| `TEST_CLOCK` | `follow` | The `ManualClock` mode (ADR 0004): `follow` or `frozen`. Accepted only with `TEST_CONTROLS=1`; otherwise start-up fails. |
 
 `.env.example` lists every variable with its default. No secrets are needed.
 

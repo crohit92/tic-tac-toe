@@ -27,7 +27,7 @@ Rules:
 1. **Pure code takes values, not ports.** Rules, AI and clock arithmetic (ADRs 0008 to 0010) receive `now: number` or `random: Random` as arguments. They never read time or randomness from a global.
 2. **Stateful code receives ports through its constructor or factory.** Examples are the server's room service (ADR 0011), the server ticker (ADR 0013) and the web vs-Computer controller (ADR 0015).
 3. **Only a composition root creates real implementations:** `apps/server/src/main.ts` on the server and `apps/web/src/main.tsx` in the browser. Real implementations are:
-   - `Clock`: `Date.now()`. On the server, when test controls are on (ADR 0016), a `ManualClock` instead: real time plus an offset that a test can advance.
+   - `Clock`: `Date.now()`. On the server, when test controls are on (ADR 0016), a `ManualClock` instead. It has two modes: `follow` (real time plus an offset that a test can advance) and `frozen` (starts at the real time at start-up, then moves **only** when a test advances it).
    - `Random`: `crypto.getRandomValues`, with rejection sampling so that results are uniform. `Math.random` is not used anywhere.
    - `Scheduler`: `setTimeout` and `setInterval`, with their `clear` functions.
 4. **Session tokens** come from a separate function `randomToken(): string` that returns 32 bytes from `crypto.getRandomValues`, encoded as base64url (256 bits, more than the 128 required by NFR-03). It is injected into the server the same way.
