@@ -36,7 +36,17 @@ The **move delay** (300–600 ms, A11) is not part of the AI. The vs-Computer co
 
 ### Tests
 
-- **Hard never loses (AC-09):** a test explores every human move sequence. The computer plays as O after each possible human X move, and as X from the empty board against every human reply. It checks that no game reaches an outcome where the human wins. It also checks that Hard against Hard always ends in a draw.
+- **Hard never loses (AC-09):** a test explores every human move sequence in **four combinations**, because the first mover alternates between marks from game 2 on (A2, A9, ADR 0015):
+
+  | Start | Computer plays | Computer moves |
+  |---|---|---|
+  | `newGame("X")` | X | first |
+  | `newGame("X")` | O | second |
+  | `newGame("O")` | O | first |
+  | `newGame("O")` | X | second |
+
+  In each, it checks that no game reaches an outcome where the human wins. It also checks that Hard against Hard ends in a draw from both `newGame("X")` and `newGame("O")`.
+- **Side to move comes from `game.toMove`.** `chooseMove` and `bestMove` never infer the side to move from mark counts, because in an O-first game equal counts mean O to move. The O-first combinations above fail if they do.
 - Hard takes an immediate win when one exists, and blocks an immediate loss otherwise.
 - Easy returns only legal moves, and with a scripted `FakeRandom` it returns the expected index.
 - Medium with `FakeRandom` returning `0` matches Hard; returning `1` then `k` matches Easy's `k`-th legal move.

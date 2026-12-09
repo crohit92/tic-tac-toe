@@ -24,7 +24,7 @@ The acceptance scenarios (section 9) need two real browsers in one room (AC-01 t
 
 | Side | Mechanism |
 |---|---|
-| **Server** | With `TEST_CONTROLS=1`, the server uses a `ManualClock`: real time plus an offset (ADR 0004). `POST /__test/clock/advance` with `{ "ms": number }` adds to the offset, then runs `roomService.tick()` at once (ADR 0013) and returns `{ now }`. `GET /__test/clock` returns `{ now }`. The routes do not exist without `TEST_CONTROLS=1`, and the server refuses to start with test controls in production (ADR 0012). |
+| **Server** | With `TEST_CONTROLS=1`, the server uses a `ManualClock`: real time plus an offset (ADR 0004). `POST /__test/clock/advance` with `{ "ms": number }` adds to the offset, then runs `roomService.tick()` at once (ADR 0013) and returns `{ now }`. `GET /__test/clock` returns `{ now }`. `GET /__test/rooms/:code` returns `{ exists: boolean, connectedSeats: number, emptySince: number \| null }`, never tokens or names, so a test can wait for the server to have seen an event before it moves time. The routes do not exist without `TEST_CONTROLS=1`, and the server refuses to start with test controls in production (ADR 0012). |
 | **Browser** | Playwright's clock API (`page.clock.install()`, `page.clock.runFor(ms)`) controls `Date.now`, `setTimeout` and `setInterval` in the page. These are what the web app's real ports use (ADR 0004). It is used for the vs-Computer countdown and clocks, and for the display tick. |
 | **Computer delay** | vs-Computer tests open the app with `?aiDelay=0` (A11, ADR 0015). |
 
@@ -47,7 +47,7 @@ Tests in `default` must not depend on an online countdown ending. They may asser
 - The app calls no external services, so there is nothing else to mock. The only outside dependency is the network itself.
 - **Blocked network** (AC-09): `context.setOffline(true)` after the page has loaded, then a full vs-Computer game.
 - **Refresh** (AC-06, AC-10): `page.reload()`. `sessionStorage` survives a reload.
-- **Both tabs closed, then a reconnect attempt** (AC-07): read each page's `ttt.online` value with `page.evaluate`, close both pages (the server sees the disconnects at once), advance server time by 30 minutes, then open a new page in the same context that restores the saved value through `context.addInitScript` before load. The app resumes, gets `ROOM_CLOSED`, and the test expects "This room has closed".
+- **Both tabs closed, then a reconnect attempt** (AC-07): read each page's `ttt.online` value with `page.evaluate`, close both pages, then `expect.poll` on `GET /__test/rooms/:code` until `emptySince` is not `null`. Only then advance server time by 30 minutes. Without that wait, the advance can reach the server before the disconnects, `tick()` sees connected seats, and nothing expires. After the advance, poll the same route until `exists` is `false`, then open a new page in the same context that restores the saved value through `context.addInitScript` before load. The app resumes, gets `ROOM_CLOSED`, and the test expects "This room has closed".
 
 ### Browsers and viewport
 

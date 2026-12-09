@@ -49,7 +49,7 @@ type MoveError = "OUT_OF_RANGE" | "CELL_TAKEN" | "NOT_YOUR_TURN" | "GAME_OVER";
 ### Tests
 
 - All 8 win lines for both marks; a board with two lines at once (the first in `WIN_LINES` order is reported); draws; each `MoveError` and the order of the checks; that `applyMove` never changes its input.
-- A complete enumeration of every reachable game (fewer than 6,000 positions) checks these invariants: the mark counts differ by at most one; there is never more than one winner; no move is accepted after an outcome.
+- A complete enumeration of every reachable game, starting from both `newGame("X")` and `newGame("O")` because the first mover alternates (A2), checks these invariants: the mark counts differ by at most one, and the first mover's count is never lower; there is never more than one winner; no move is accepted after an outcome.
 
 ## Alternatives considered
 
