@@ -1,0 +1,61 @@
+# ADR 0016: End-to-end: Playwright harness with controllable time
+
+- **Status:** Accepted
+- **Date:** 2026-12-09
+- **Module:** `e2e`
+- **Sources:** `01-requirements.md` section 9 (AC-01 to AC-12), QG-5, NFR-04, A11, A12, FR-24, FR-50, FR-54
+
+## Context
+
+The acceptance scenarios (section 9) need two real browsers in one room (AC-01 to AC-06, AC-11), a refresh (AC-06, AC-10), 30 minutes of empty room (AC-07), clocks that move (AC-08), and a blocked network (AC-09). QG-5 requires end-to-end tests that run fast, with external systems mocked and time controllable. Waiting 30 real minutes, or 5 seconds for each rematch, is not acceptable. The suite must test the built app as a black box (ADR 0002).
+
+## Decision
+
+### Harness
+
+1. **Playwright Test** in the `e2e` workspace (`@ttt/e2e`). It imports only `@playwright/test` and its own helpers, never an app or library package (ADR 0002).
+2. **System under test:** the production build (`apps/web/dist` and `apps/server/dist`), started by Playwright's `webServer` option as `bun apps/server/dist/main.js` with `TEST_CONTROLS=1`, `NODE_ENV=test` and a port from the environment (`E2E_PORT`, default `4173`). The build must exist before the suite runs. The order of build and e2e in CI is decided in PBI P02.
+3. **Two players = two browser contexts.** A fixture `players` creates `alice` and `bob`, each a page in its own `BrowserContext`, so their `sessionStorage` and connections are separate. A test that uses one context for both players does not count as a two-player test.
+4. **Each test creates its own room.** No test depends on another test's state.
+5. **No fixed waits.** Tests use web-first assertions on roles and visible text (`getByRole`, `toHaveText`, the `aria-live` region). `page.waitForTimeout` is forbidden. Retries are off in CI, so a flaky test fails visibly.
+6. **Traceability:** each test title starts with its scenario ID (for example `AC-06 refresh keeps seat, board, scores and clocks`). `e2e/README.md` lists every AC with its test file.
+
+### Controllable time
+
+| Side | Mechanism |
+|---|---|
+| **Server** | With `TEST_CONTROLS=1`, the server uses a `ManualClock`: real time plus an offset (ADR 0004). `POST /__test/clock/advance` with `{ "ms": number }` adds to the offset, then runs `roomService.tick()` at once (ADR 0013) and returns `{ now }`. `GET /__test/clock` returns `{ now }`. The routes do not exist without `TEST_CONTROLS=1`, and the server refuses to start with test controls in production (ADR 0012). |
+| **Browser** | Playwright's clock API (`page.clock.install()`, `page.clock.runFor(ms)`) controls `Date.now`, `setTimeout` and `setInterval` in the page. These are what the web app's real ports use (ADR 0004). It is used for the vs-Computer countdown and clocks, and for the display tick. |
+| **Computer delay** | vs-Computer tests open the app with `?aiDelay=0` (A11, ADR 0015). |
+
+**Server time is shared by every room on that server.** Advancing it by 30 minutes would expire other tests' rooms. So the suite has two Playwright projects:
+
+- `default`: all tests not tagged `@server-time`. Runs fully parallel against the server on `E2E_PORT`.
+- `server-time`: tests tagged `@server-time` (AC-07 and any other test that advances server time). Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry.
+
+### Mocked externals and network conditions
+
+- The app calls no external services, so there is nothing else to mock. The only outside dependency is the network itself.
+- **Blocked network** (AC-09): `context.setOffline(true)` after the page has loaded, then a full vs-Computer game.
+- **Refresh** (AC-06, AC-10): `page.reload()`. `sessionStorage` survives a reload.
+- **Both tabs closed, then a reconnect attempt** (AC-07): read each page's `ttt.online` value with `page.evaluate`, close both pages (the server sees the disconnects at once), advance server time by 30 minutes, then open a new page in the same context that restores the saved value through `context.addInitScript` before load. The app resumes, gets `ROOM_CLOSED`, and the test expects "This room has closed".
+
+### Browsers and viewport
+
+- The default run uses Chromium. Running Firefox and WebKit as well (A12) is a CI decision for PBI P02. The suite itself works in all three.
+- AC-12 runs with a 360 × 740 viewport and drives the game with the keyboard only.
+
+## Alternatives considered
+
+- **Shortening `ROOM_EMPTY_TTL_MS` through an environment variable:** still waits in real time (seconds instead of minutes), and every test on that server would get the short expiry.
+- **Faking time only in the browser:** the expiry and the countdown are decided on the server, so browser time alone cannot test them.
+- **One server and one worker for the whole suite:** simple, but it makes every test serial to protect a few time-travel tests.
+- **Cypress:** two independent browser sessions in one test are much harder than with Playwright contexts.
+- **Importing the server in-process from the tests:** faster to start, but it would no longer test the built artefact and would break the black-box rule.
+
+## Consequences
+
+- Every acceptance scenario that needs time runs in seconds (QG-5, NFR-04).
+- The tests check what a user sees in two real browsers, including the most likely failure: two screens that disagree.
+- **Negative:** the server carries test-only routes. They are off by default, refused in production, and covered by a test that checks they return 404 without `TEST_CONTROLS`.
+- **Negative:** two server instances during e2e runs. They start in under a second each.
