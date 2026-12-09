@@ -33,14 +33,24 @@ The acceptance scenarios (section 9) need two real browsers in one room (AC-01 t
 - `default`: all tests not tagged `@server-time`. Runs fully parallel against the server on `E2E_PORT`.
 - `server-time`: tests tagged `@server-time`. Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry.
 
-**A test that needs server time to pass is tagged `@server-time`.** That covers every test that waits for something the server's ticker decides (ADR 0013):
+**A test that needs server time to pass is tagged `@server-time`.** That covers every test that waits for something the server's ticker decides (ADR 0013), and every test that asserts on a server-owned time value, such as an online clock reading (FR-42, ADR 0010):
 
 | Test | Advances server time by |
 |---|---|
 | AC-04, AC-05 and any other test that waits for the online next game (FR-15) | `REMATCH_COUNTDOWN_MS` (5000) after the result is shown, then asserts the new board and the alternated first mover |
 | AC-07 | `ROOM_EMPTY_TTL_MS` (30 minutes) after both pages close |
+| AC-08, online part | A set amount on each player's turn, before that player moves (recipe below) |
 
 Tests in `default` must not depend on an online countdown ending. They may assert that the countdown is **shown** after a result, but not that the next game starts. Both servers use the production defaults for `REMATCH_COUNTDOWN_MS` and `ROOM_EMPTY_TTL_MS`. No test shortens them, for the reason given under the first rejected alternative.
+
+### AC-08: clocks in both modes
+
+AC-08 is tested in **both modes**, because both show A3 chess clocks (ADRs 0010, 0015). In both tests the page clock is installed before load and **paused**, so the display tick does not move the readings while the test asserts.
+
+- **Online** (`@server-time`): with X (Alice) to move, advance server time by 7000 ms. Alice moves. The advance sends no view, so it is the move that brings the new values to both browsers. Assert on both pages: Alice `00:07`, Bob `00:00`, Total `00:07`. Then, on Bob's turn, advance by 4000 ms and Bob moves. Assert Alice still `00:07` (her clock did not run on Bob's turn), Bob `00:04`, Total `00:11`. With the page clock paused, the browser shows exactly the server's values (ADR 0010: the offset is taken at receipt). The few real milliseconds a move takes are rounded down by `formatDuration`.
+- **vs Computer** (`default`, `?aiDelay=0`): human plays X. `page.clock.runFor(7000)` on the human's turn, then the human moves, then `page.clock.runFor(1)` so the zero-delay computer move runs. Assert human `00:07`, computer `00:00`, Total `00:07`. A second human turn of `runFor(3000)` then shows human `00:10` and Total `00:10`.
+
+Asserting that Total equals the sum is done on these fixed readings, so no tick can land between reading the panels and reading the total.
 
 ### Mocked externals and network conditions
 
