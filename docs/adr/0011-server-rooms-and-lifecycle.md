@@ -46,12 +46,14 @@ interface Room {
 
 **Paused** is derived, never stored: `phase !== "waiting"` and an occupied seat has `connected === false` (FR-51).
 
+**Invariant (D10, FR-54):** `emptySince` is `null` whenever any occupied seat is connected, and is a time whenever no occupied seat is connected. Every transition below must leave the room in a state that satisfies it. `room.ts` exports `checkInvariants(room)`, and the transition tests call it on every result.
+
 ### Transitions
 
 | Input | Rule |
 |---|---|
 | **create** `{ name }` | New room with Seat A = creator (connected, `mark: null`), wins and draws 0. `phase: "waiting"`. The code is generated, and regenerated while it collides with an existing room. After 10 collisions, `INTERNAL`. (FR-03, FR-10) |
-| **join** `{ code, name }` | Unknown code → `ROOM_NOT_FOUND`. Both seats occupied → `ROOM_FULL`. Otherwise the joiner takes the free seat: B if free, otherwise A, because A can be free after a leave. Now both seats are occupied, so the room **starts a pairing**: `random.int(2) === 0` gives Seat A X, otherwise Seat A gets O. Then `game = newGame("X")`, `firstMover: "X"`, `phase: "playing"`, and X's clock runs unless the room is paused. (D8, FR-11) |
+| **join** `{ code, name }` | Unknown code → `ROOM_NOT_FOUND`. Both seats occupied → `ROOM_FULL`. Otherwise the joiner takes the free seat: B if free, otherwise A, because A can be free after a leave. The joiner's seat is `connected: true`, and `emptySince = null`, because someone is now connected. Now both seats are occupied, so the room **starts a pairing**: `random.int(2) === 0` gives Seat A X, otherwise Seat A gets O. Then `game = newGame("X")`, `firstMover: "X"`, `phase: "playing"`, and X's clock runs unless the room is paused. (D8, FR-11) |
 | **move** `{ seat, index }` | Phase not `playing` → `GAME_NOT_ACTIVE`. Paused → `GAME_PAUSED`. Otherwise `applyMove(game, index, seat's mark)` (ADR 0008). On a rule error, the mapped error code. On success with no outcome: the other clock runs. On a win: `wins[winning seat] + 1`. On a draw: `draws + 1`. Then `phase: "countdown"`, `result` set, `nextGameAt = now + REMATCH_COUNTDOWN_MS`, clocks stopped. (FR-13, FR-14, FR-15, FR-30) |
 | **next game** (from `tick`, ADR 0013) | Only when phase is `countdown`, not paused, and `now >= nextGameAt`: `firstMover = nextFirstMover(firstMover)`, `game = newGame(firstMover)`, `result` and `nextGameAt` cleared, `phase: "playing"`, the first mover's clock runs. (FR-15, A2) |
 | **disconnect** `{ seat }` | `connected: false`. If no seat is connected any more, `emptySince = now`. If the room is now paused: clocks stop; in a countdown, `nextGameAt = null`. |
@@ -63,7 +65,7 @@ Every transition that changes the room goes through `roomService`, which saves a
 
 ### Configuration
 
-`REMATCH_COUNTDOWN_MS` (default 5000, A1) and `ROOM_EMPTY_TTL_MS` (default 1800000, D10) come from configuration (ADR 0012), so end-to-end tests can shorten them.
+`REMATCH_COUNTDOWN_MS` (default 5000, A1) and `ROOM_EMPTY_TTL_MS` (default 1800000, D10) come from configuration (ADR 0012), so a deployment can tune them. End-to-end tests keep the defaults and move the server clock instead (ADR 0016).
 
 ## Alternatives considered
 
@@ -77,5 +79,6 @@ Every transition that changes the room goes through `roomService`, which saves a
 
 - Every rule is a pure function, tested with plain values and a fake clock and random source.
 - `roomService` tests cover the save-then-publish order and the store interaction with fakes.
+- `tick` tests include the case that breaks without the invariant: the only player disconnects, then someone joins after 10 minutes. Advancing the fake clock past 30 minutes from the first disconnect must **not** delete the room. The same case is tested after a leave that left a disconnected seat.
 - **Negative:** a game abandoned by a leave is lost. That is the A8 rule.
 - **Negative:** a room with one connected player waiting forever never expires. D10 expires rooms only when nobody is connected.

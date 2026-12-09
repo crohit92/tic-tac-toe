@@ -31,7 +31,16 @@ The acceptance scenarios (section 9) need two real browsers in one room (AC-01 t
 **Server time is shared by every room on that server.** Advancing it by 30 minutes would expire other tests' rooms. So the suite has two Playwright projects:
 
 - `default`: all tests not tagged `@server-time`. Runs fully parallel against the server on `E2E_PORT`.
-- `server-time`: tests tagged `@server-time` (AC-07 and any other test that advances server time). Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry.
+- `server-time`: tests tagged `@server-time`. Runs with one worker against a **second** server instance on `E2E_SERVER_TIME_PORT` (default `4174`), started by a second `webServer` entry.
+
+**A test that needs server time to pass is tagged `@server-time`.** That covers every test that waits for something the server's ticker decides (ADR 0013):
+
+| Test | Advances server time by |
+|---|---|
+| AC-04, AC-05 and any other test that waits for the online next game (FR-15) | `REMATCH_COUNTDOWN_MS` (5000) after the result is shown, then asserts the new board and the alternated first mover |
+| AC-07 | `ROOM_EMPTY_TTL_MS` (30 minutes) after both pages close |
+
+Tests in `default` must not depend on an online countdown ending. They may assert that the countdown is **shown** after a result, but not that the next game starts. Both servers use the production defaults for `REMATCH_COUNTDOWN_MS` and `ROOM_EMPTY_TTL_MS`. No test shortens them, for the reason given under the first rejected alternative.
 
 ### Mocked externals and network conditions
 
@@ -47,7 +56,7 @@ The acceptance scenarios (section 9) need two real browsers in one room (AC-01 t
 
 ## Alternatives considered
 
-- **Shortening `ROOM_EMPTY_TTL_MS` through an environment variable:** still waits in real time (seconds instead of minutes), and every test on that server would get the short expiry.
+- **Shortening `ROOM_EMPTY_TTL_MS` or `REMATCH_COUNTDOWN_MS` through environment variables:** still waits in real time, and every test on that server would get the short values. A short countdown would also race with tests that assert the countdown is visible.
 - **Faking time only in the browser:** the expiry and the countdown are decided on the server, so browser time alone cannot test them.
 - **One server and one worker for the whole suite:** simple, but it makes every test serial to protect a few time-travel tests.
 - **Cypress:** two independent browser sessions in one test are much harder than with Playwright contexts.
